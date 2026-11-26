@@ -7,6 +7,8 @@ import { privateAccessAllowed } from './public-hosts.js';
 import { launcherSubscription } from './launcher-subscription.js';
 import { sharedSurface } from './shared-surface.js';
 import { handleMemberRoutes } from './member-routes.js';
+import { assertModelAllowed, modelAllowedByAccess } from './model-access.js';
+import { clearLegacyMemberCredentials } from './member-auth.js';
 import { configureFairQuota, syncFairQuota, reserveFairQuota, settleFairQuota, fairQuotaSummary, quoteFairRequest } from './fair-quota.js';
 import http from 'node:http';
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
@@ -20,6 +22,7 @@ import { JsonStore, MAX_CACHE_IMAGES_LIMIT, createId, createPublicToken, default
 import { MAX_STEPS, DIRECT_URL_MAX_STEPS, buildErrorImage, fetchNovelAiAccountQuota, generateNovelAiImage, normalizeNovelAiRequest } from './providers.js';
 import { generationPrice, sizeMap } from '../public/generation-pricing.js';
 import { adminPromptApiConfig, convertChinesePrompt, fetchPromptApiModels, isPromptApiConfigured, normalizePromptApiConfig, publicPromptApiConfig } from './prompt-api.js';
+import { authenticateAdminSession, validAdminCsrf } from './admin-auth.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const rootDir = path.resolve(__dirname, '..');
@@ -106,6 +109,8 @@ const insufficientBalanceMessage = '密钥额度不足，无法生成图片。';
 
 installRuntimeSafetyHandlers();
 await store.init();
+const clearedMemberCredentials = await store.update(db => clearLegacyMemberCredentials(db), { collections: ['users'], immediate: true });
+if (clearedMemberCredentials) console.log(`[runtime] removed legacy member password data from ${clearedMemberCredentials} account(s)`);
 await cleanupInterruptedStartupJobs();
 await cleanupStaleActiveJobs('startup');
 await mkdir(imageDir, { recursive: true });
@@ -236,8 +241,13 @@ async function publicSelfUseGuard(req, res, url, method) {
   }
   const protectedPath = url.pathname.startsWith('/api/') || url.pathname.startsWith('/v1/') || url.pathname.startsWith('/ai/') || url.pathname.startsWith('/user/') || ['/generate', '/memory'].includes(url.pathname);
   if (!protectedPath) return false;
-  // 公网管理员仅接受请求头；反向代理另外隔离所有管理路由。
-  if (adminToken && req.headers['x-admin-token'] === adminToken) return false;
+  // 管理员会话只对管理 API 生效，且必须验证 session；不能用任意 cookie 绕过普通用户鉴权。
+  const adminSessionCookie = String(req.headers.cookie || '').split(';').map(s => s.trim()).find(s => s.startsWith('nai_admin_session='))?.slice('nai_admin_session='.length) || '';
+  const adminPath = url.pathname.startsWith('/api/admin/');
+  if (adminPath && authenticateAdminSession(adminSessionCookie)) return false;
+  // ADMIN_TOKEN 快速通道仅允许本机，并且必须与真实配置严格匹配。
+  if (adminPath && adminToken && req.headers['x-admin-token'] === adminToken
+    && /^(localhost|127\.0\.0\.1)(:\d+)?$/.test(String(req.headers.host || ''))) return false;
   if (method === 'GET' && validPublicImageSignature(url)) return false;
   let bodyToken = '';
   if (method === 'POST' && ['/api/jobs', '/api/web/jobs', '/api/prompt/convert'].includes(url.pathname)) {
@@ -268,10 +278,8 @@ async function route(req, res) {
     const surface = sharedSurface(url.pathname, method);
     if (!surface.allowed) throw httpError(404, 'not found.');
     url.pathname = surface.pathname;
-    // 所有管理员别名都只从本机隧道进入，不能绕过代理的路径规则。
-    if (/^\/(?:admin|api\/admin)(?:\/|$)/.test(url.pathname) && !/^(localhost|127\.0\.0\.1)(:\d+)?$/.test(String(req.headers.host || ''))) throw httpError(404, 'not found.');
   }
-  if (await handleMemberRoutes(req, res, url, { store, assertAdmin, createId, createPublicToken })) return;
+  if (await handleMemberRoutes(req, res, url, { store, assertAdmin, createId, createPublicToken, env: process.env })) return;
   if (await publicSelfUseGuard(req, res, url, method)) return;
 
   if (method === 'OPTIONS') {
@@ -300,7 +308,8 @@ async function route(req, res) {
   }
 
   if (method === 'GET' && url.pathname === '/v1/models') {
-    sendJson(res, 200, openAiModelsResponse());
+    const user = await store.readUserByToken(tokenFrom(req, url));
+    sendJson(res, 200, openAiModelsResponse(user));
     return;
   }
 
@@ -849,32 +858,33 @@ async function handleOpenAiChatCompletion(req, res) {
   }));
 }
 
-function openAiModelsResponse() {
+function openAiModelsResponse(user) {
   const created = Math.floor(Date.now() / 1000);
-  return {
-    object: 'list',
-    data: [
-      ...openAiImageModels.flatMap((model) => openAiSamplers.filter(sampler => model.id !== 'nai-diffusion-5-full-medium' || sampler === 'k_euler_ancestral').map((sampler) => ({
-        id: `${model.id}:${sampler}`,
-        object: 'model',
-        created,
-        owned_by: 'novelai-shared-gateway',
-        cost: model.cost,
-        resolution_tier: 'standard'
-      }))),
-      ...Object.entries(openAiSizeTiers).flatMap(([tierName, tier]) => openAiImageModels.flatMap((model) => openAiSamplers.filter(sampler => model.id !== 'nai-diffusion-5-full-medium' || sampler === 'k_euler_ancestral').map((sampler) => ({
-        id: `${tier.label}${model.id}:${sampler}`,
-        object: 'model',
-        created,
-        owned_by: 'novelai-shared-gateway',
-        cost: generationCost({ model: model.id, ...tier.sizes['竖图'], steps: openAiFixedSteps }),
-        cost_by_size: Object.fromEntries(Object.entries(tier.sizes).map(([size, dimensions]) => [
-          size, generationCost({ model: model.id, ...dimensions, steps: openAiFixedSteps })
-        ])),
-        resolution_tier: tierName
-      }))))
-    ]
-  };
+  const data = [
+    ...openAiImageModels.flatMap((model) => openAiSamplers.filter(sampler => model.id !== 'nai-diffusion-5-full-medium' || sampler === 'k_euler_ancestral').map((sampler) => ({
+      id: `${model.id}:${sampler}`,
+      object: 'model',
+      created,
+      owned_by: 'novelai-shared-gateway',
+      cost: model.cost,
+      resolution_tier: 'standard'
+    }))),
+    ...Object.entries(openAiSizeTiers).flatMap(([tierName, tier]) => openAiImageModels.flatMap((model) => openAiSamplers.filter(sampler => model.id !== 'nai-diffusion-5-full-medium' || sampler === 'k_euler_ancestral').map((sampler) => ({
+      id: `${tier.label}${model.id}:${sampler}`,
+      object: 'model',
+      created,
+      owned_by: 'novelai-shared-gateway',
+      cost: generationCost({ model: model.id, ...tier.sizes['竖图'], steps: openAiFixedSteps }),
+      cost_by_size: Object.fromEntries(Object.entries(tier.sizes).map(([size, dimensions]) => [
+        size, generationCost({ model: model.id, ...dimensions, steps: openAiFixedSteps })
+      ])),
+      resolution_tier: tierName
+    }))))
+  ];
+  const visible = user?.modelAccess === undefined || user?.modelAccess === null || user?.modelAccess === 'all'
+    ? data
+    : data.filter(model => modelAllowedByAccess(user.modelAccess, model.id.replace(/^\[(?:2K|4K)\]\s*/i, '').split(':', 1)[0]));
+  return { object: 'list', data: visible };
 }
 
 function parseOpenAiImageRequest(body = {}, settings = {}) {
@@ -2196,6 +2206,7 @@ async function createJob(token, body, options = {}) {
   return store.update((db) => {
     const user = getUserOrThrow(db, token);
     const request = normalizeRequest(db.settings);
+    assertModelAllowed(user, request.model);
     const cacheKey = requestCacheKey(token, request, body.seed);
     if (!isNoCache(body.nocache)) {
       const activeMatch = db.jobs.find((job) => (
@@ -2253,6 +2264,7 @@ async function createDirectJob(token, request, cacheKey, options = {}) {
   if (options.status !== 'done') await cleanupStaleActiveJobs('create direct job');
   return store.update((db) => {
     const user = getUserOrThrow(db, token);
+    assertModelAllowed(user, request.model);
     const cost = Number(options.cost ?? generationCost(request));
     const shouldCharge = !options.status && cost > 0;
     if (shouldCharge && user.balance < cost) throw httpError(402, insufficientBalanceMessage);
@@ -4353,10 +4365,21 @@ function openAiErrorType(error) {
 function isAdmin(req, url) {
   const header = String(req.headers['x-admin-token'] || '');
   const query = process.env.PUBLIC_MODE === 'true' ? '' : String(url.searchParams.get('adminToken') || '');
-  return Boolean(adminToken) && (header === adminToken || query === adminToken);
+  const sessionCookie = String(req.headers.cookie || '').split(';').map(s => s.trim()).find(s => s.startsWith('nai_admin_session='))?.slice('nai_admin_session='.length) || '';
+  if (authenticateAdminSession(sessionCookie)) return true;
+  return Boolean(adminToken) && (header === adminToken || query === adminToken) && /^(localhost|127\.0\.0\.1)(:\d+)?$/.test(String(req.headers.host || ''));
 }
-
 function assertAdmin(req, url) {
+  const sessionCookie = String(req.headers.cookie || '').split(';').map(s => s.trim()).find(s => s.startsWith('nai_admin_session='))?.slice('nai_admin_session='.length) || '';
+  const session = authenticateAdminSession(sessionCookie);
+  if (session) {
+    const host = String(req.headers.host || '');
+    const origin = String(req.headers.origin || '');
+    const expected = `${/^(localhost|127\.0\.0.1)(:\d+)?$/.test(host) ? 'http' : 'https'}://${host}`;
+    if (req.method !== 'GET' && (origin !== expected || req.headers['sec-fetch-site'] === 'cross-site')) throw httpError(403, '此接口仅允许本站访问');
+    if (req.method !== 'GET' && !validAdminCsrf(session, String(req.headers['x-csrf-token'] || ''))) throw httpError(403, '管理员 CSRF 校验失败');
+    return;
+  }
   if (isAdmin(req, url)) return;
   const suppliedToken = String(req.headers['x-admin-token'] || url.searchParams.get('adminToken') || '').trim();
   throw httpError(suppliedToken ? 401 : 403, suppliedToken ? 'invalid token.' : 'admin token required.');

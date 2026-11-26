@@ -21,6 +21,8 @@ const routes = new Map([
   ['/api/jobs', ['POST']],
   ['/api/jobs/events', ['GET']],
   ['/api/admin/member-management', ['GET', 'POST']],
+  ['/api/admin/session', ['GET']],
+  ['/api/admin/logout', ['POST']],
   ['/api/admin/summary', ['GET']],
   ['/api/admin/ping', ['GET']],
   ['/api/admin/accounts', ['POST', 'PATCH']],
@@ -33,6 +35,7 @@ export function sharedSurface(pathname, method = 'GET') {
   if (staticPaths.has(alias)) return { allowed: ['GET', 'HEAD'].includes(method), pathname: alias };
   let methods = routes.get(pathname);
   if (/^\/api\/member\/(login|logout)$/.test(pathname)) methods = ['POST'];
+  if (/^\/api\/member\/(auth-mode|discord\/(start|callback))$/.test(pathname)) methods = ['GET'];
   if (/^\/api\/member\/(me|key|shared-status|shared-events)$/.test(pathname)) methods = ['GET'];
   if (/^\/api\/jobs\/[^/]+(?:\/content)?$/.test(pathname)) methods ||= ['GET'];
   if (/^\/api\/images\/[^/]+\/content$/.test(pathname)) methods = ['GET'];

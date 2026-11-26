@@ -16,7 +16,7 @@ test('成员公开入口优先部署配置，未配置时沿用数据库和旧�
 test('成员取 Key 使用新的 API 入口，保留单个 v1 后缀且不改库内旧地址', async t => {
   const previous = process.env.PUBLIC_BASE_URL;
   t.after(() => { if (previous === undefined) delete process.env.PUBLIC_BASE_URL; else process.env.PUBLIC_BASE_URL = previous; });
-  const user = { id: 'synthetic-user', enabled: true, token: 'synthetic-key', memberAuth: { version: 'synthetic-version' } };
+  const user = { id: 'synthetic-user', enabled: true, token: 'synthetic-key', discordAuth: { discordUserId: '123456789012345678', version: 'synthetic-version' } };
   const db = { settings: { publicBaseUrl: 'https://old.example' }, users: [user] };
   const cookie = createMemberSession(user);
   t.after(() => logoutMemberSession(cookie));
@@ -25,8 +25,7 @@ test('成员取 Key 使用新的 API 入口，保留单个 v1 后缀且不改库
     const res = response();
     await handleMemberRoutes({ method: 'GET', headers: { host: 'old.example', origin: 'https://old.example', cookie: `nai_member_session=${cookie}` } }, res, new URL('https://old.example/api/member/key'), { store: { update: fn => fn(db) } });
     assert.equal(res.status, 200);
-    assert.deepEqual(JSON.parse(res.body), { apiKey: 'synthetic-key', baseUrl: 'https://nai.example/v1' });
+    assert.deepEqual(JSON.parse(res.body), { apiKey: 'synthetic-key', modelAccess: 'all', baseUrl: 'https://nai.example/v1' });
     assert.equal(db.settings.publicBaseUrl, 'https://old.example');
   }
 });
-

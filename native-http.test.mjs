@@ -47,6 +47,7 @@ test('独立公开发行版从初始化到真实 HTTP 返回、扣费、退款�
     await seeded.update(db => {
       // 保留合成旧凭据，验证升级不依赖固定前缀，也不接受误登记的官方凭据。
       for (const member of credentials) db.users.find(user => user.id === member.user_id).token = member.api_key;
+      db.users.find(user => user.id === credentials[1].user_id).modelAccess = 'v45-only';
       db.users.find(user => user.id === credentials[2].user_id).enabled = false;
       Object.assign(db.accounts[0], { quotaTier: 3, subscriptionActive: true, subscriptionExpiresAt: Date.now() + 86400000,
         quotaPoints: 10000, quotaFixed: 10000, quotaPurchased: 0, v5UsagePercent: 100,
@@ -117,16 +118,24 @@ test('独立公开发行版从初始化到真实 HTTP 返回、扣费、退款�
   const post = (pathname, request, key = credentials[0].api_key) => fetchLocal(pathname, {
     method: 'POST', headers: { authorization: `Bearer ${key}`, 'content-type': 'application/json' }, body: JSON.stringify(request)
   });
-  const cookies = [];
-  for (const member of credentials.slice(0, 2)) {
-    const response = await fetchLocal('/api/member/login', { method: 'POST', headers: { 'content-type': 'application/json', origin: baseUrl },
-      body: JSON.stringify({ username: member.username, password: member.password }) });
-    assert.equal(response.status, 200);
-    cookies.push(response.headers.get('set-cookie').split(';')[0]);
+  const modeResponse = await fetchLocal('/api/member/auth-mode');
+  assert.equal(modeResponse.status, 200); assert.equal((await modeResponse.json()).mode, 'locked');
+  // 任意或失效管理员 Cookie 不能绕过公开模式的全局凭据 guard；普通成员凭据仍可用。
+  for (const cookie of ['nai_admin_session=forged', 'nai_admin_session=', 'nai_admin_session=not-a-session']) {
+    assert.equal((await fetchLocal('/v1/models', { headers: { cookie } })).status, 401);
+    assert.equal((await fetchLocal('/api/admin/accounts/quota', { method: 'POST', headers: { cookie, 'content-type': 'application/json' }, body: '{}' })).status, 401);
   }
+  assert.equal((await fetchLocal('/v1/models', { headers: { authorization: `Bearer ${credentials[0].api_key}`, cookie: 'nai_admin_session=forged' } })).status, 200);
+  assert.equal((await fetchLocal('/api/admin/unknown', { headers: { 'x-admin-token': adminToken } })).status, 404);
+  const passwordLogin = await fetchLocal('/api/member/login', { method: 'POST', headers: { 'content-type': 'application/json', origin: baseUrl },
+    body: JSON.stringify({ username: 'legacy-member', password: 'legacy-password' }) });
+  assert.equal(passwordLogin.status, 403);
+  assert.equal((await fetchLocal('/api/member/me')).status, 401);
   const quota = async (member = 0) => {
-    const response = await fetchLocal('/api/member/me', { headers: { cookie: cookies[member] } });
-    assert.equal(response.status, 200); return (await response.json()).quota;
+    const response = await fetchLocal('/api/admin/member-management', { headers: { 'x-admin-token': adminToken } });
+    assert.equal(response.status, 200, await response.clone().text());
+    const user = (await response.json()).users.find(item => item.id === credentials[member].user_id);
+    assert.ok(user, `missing seeded member ${member}`); return user.quota;
   };
 
   await t.test('路径、鉴权与跨域校验在生图前完成，私有站点业务不存在', async () => {
@@ -151,7 +160,12 @@ test('独立公开发行版从初始化到真实 HTTP 返回、扣费、退款�
     for (const key of [originalNewKey, credentials[1].api_key]) {
       const models = await fetchLocal('/v1/models', { headers: { authorization: `Bearer ${key}` } });
       assert.equal(models.status, 200);
-      assert.ok((await models.json()).data.every(model => model.owned_by === 'novelai-shared-gateway'));
+      const modelList = (await models.json()).data;
+      assert.ok(modelList.every(model => model.owned_by === 'novelai-shared-gateway'));
+      if (key === credentials[1].api_key) {
+        assert.ok(modelList.length > 0);
+        assert.ok(modelList.every(model => model.id.includes('nai-diffusion-4-5-')));
+      } else assert.ok(modelList.some(model => model.id.includes('nai-diffusion-5-')));
       for (const pathname of ['/ai/generate-image', '/ai/generate-image-stream', '/ai/encode-vibe']) {
         const invalidBody = await post(pathname, body('invalid-model'), key);
         assert.ok([400, 422].includes(invalidBody.status), `${pathname}: ${invalidBody.status}`);
@@ -164,6 +178,16 @@ test('独立公开发行版从初始化到真实 HTTP 返回、扣费、退款�
       }
     }
     assert.equal(calls.length, 0);
+    const limitedBefore = await quota(1), beforeDeniedCalls = calls.length;
+    for (const pathname of ['/ai/generate-image', '/ai/generate-image-stream']) {
+      const denied = await post(pathname, body('nai-diffusion-5-full'), credentials[1].api_key);
+      assert.equal(denied.status, 403, `${pathname}: ${denied.status}`);
+    }
+    const genericDenied = await post('/api/jobs', { tag: 'restricted member check', model: 'nai-diffusion-5-full', width: 832, height: 1216, steps: 20, nocache: true }, credentials[1].api_key);
+    assert.equal(genericDenied.status, 403);
+    assert.equal(calls.length, beforeDeniedCalls);
+    const limitedAfter = await quota(1);
+    for (const field of ['v5Available', 'anlasFixedAvailable', 'anlasPurchasedAvailable']) assert.equal(limitedAfter[field], limitedBefore[field], field);
     const before = await quota(1);
     const generated = await post('/ai/generate-image', body('nai-diffusion-4-5-full'), credentials[1].api_key);
     assert.equal(generated.status, 200);
@@ -264,8 +288,9 @@ test('独立公开发行版从初始化到真实 HTTP 返回、扣费、退款�
   const persisted = new JsonStore(dataDir);
   await persisted.init();
   try {
-    const snapshot = await persisted.readCollections(['accounts', 'jobs', 'settings']);
+    const snapshot = await persisted.readCollections(['accounts', 'jobs', 'settings', 'users']);
     assert.equal(snapshot.accounts[0].capacityConcurrencyLimit, 1);
+    assert.equal(snapshot.users.find(user => user.id === credentials[1].user_id).modelAccess, 'v45-only');
     const reservations = Object.values(snapshot.settings.fairQuota.reservations);
     assert.ok(reservations.some(charge => charge.status === 'settled'));
     assert.ok(reservations.some(charge => charge.status === 'refunded'));

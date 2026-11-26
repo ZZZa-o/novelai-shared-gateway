@@ -1,10 +1,20 @@
-import { startSharedStatus, stopSharedStatus } from '/shared-status.js';
+import { startSharedStatus, stopSharedStatus } from '/shared-status.js?v=admin-discord-2';
 const $ = id => document.getElementById(id);
 const stateNames = { pending_opus:'等待管理员接入有效 Opus', inactive_opus:'订阅暂不可用', stale:'官方余额等待刷新', unknown_balance:'官方余额未知', ambiguous_opus:'等待管理员选择上游', active:'额度已同步' };
+const cacheBust = () => `?v=${Date.now()}-${Math.random().toString(36).slice(2)}`;
+function clearAccountView(){
+  stopSharedStatus();
+  $('login').hidden=false; $('account').hidden=true;
+  $('welcome').textContent='我的额度'; $('group').textContent=''; $('status').textContent='';
+  $('v5').textContent='—'; $('v5bar').value=0; $('recovery').textContent='';
+  $('fixed').textContent='—'; $('purchased').textContent='—'; $('fixedHeld').textContent=''; $('purchasedHeld').textContent='';
+  $('jobs').replaceChildren(); $('apiBaseUrl').value=''; $('apiKey').value=''; $('keyPanel').hidden=true;
+}
 async function api(path, body) {
-  const r = await fetch('/api/member/' + path, { method: body === undefined ? 'GET' : 'POST', credentials:'same-origin', headers:body === undefined ? {} : {'Content-Type':'application/json'}, body:body === undefined ? undefined : JSON.stringify(body) });
-  const data = await r.json();
-  if (!r.ok) { if (r.status === 401) { stopSharedStatus(); $('login').hidden=false; $('account').hidden=true; } throw new Error(data.message || data.error || '请求失败'); }
+  const isGet = body === undefined;
+  const r = await fetch('/api/member/' + path + (isGet ? cacheBust() : ''), { method: isGet ? 'GET' : 'POST', credentials:'same-origin', cache:isGet ? 'no-store' : 'default', headers:isGet ? {} : {'Content-Type':'application/json'}, body:isGet ? undefined : JSON.stringify(body) });
+  let data; try { data = await r.json(); } catch { data = {}; }
+  if (!r.ok) { if (r.status === 401) { clearAccountView(); } throw new Error(data.message || data.error || '请求失败'); }
   return data;
 }
 const number = n => Number(n || 0).toLocaleString('zh-CN', {maximumFractionDigits:3});
@@ -25,10 +35,28 @@ async function load() {
   if (!data.jobs.length) { const row=document.createElement('tr'),cell=document.createElement('td');cell.colSpan=4;cell.textContent='暂无调用记录';row.append(cell);$('jobs').append(row); }
 }
 function run(fn) { return async event => { event?.preventDefault(); $('message').textContent='';try { await fn(); } catch(e) { $('message').textContent=e.message; } }; }
-$('loginForm').onsubmit=run(async()=>{ await api('login',{username:$('username').value,password:$('password').value});$('password').value='';await load(); });
+$('discordLoginButton').onclick=()=>{location.assign('/api/member/discord/start'+cacheBust());};
+$('discordRegisterButton').onclick=()=>{location.assign('/api/member/discord/start?intent=register&v='+Date.now());};
+async function initLoginMode(){
+  const {mode,discordAvailable}=await api('auth-mode');
+  $('discordLogin').hidden=!discordAvailable;
+  $('discordRegisterButton').hidden=mode!=='discord';
+  if(mode==='discord'){$('loginModeNotice').textContent='Discord OAuth 已验证并启用，成员仅可通过已绑定的允许名单账号登录。';$('loginModeNotice').hidden=false;}
+  else if(mode==='discord-testing'){$('loginModeNotice').textContent='Discord OAuth 正在试运行；成员密码登录已关闭。请使用已绑定且在允许名单中的 Discord 账号。';$('loginModeNotice').hidden=false;}
+  else {$('discordRegisterButton').hidden=true;$('loginModeNotice').textContent='成员密码登录已关闭；Discord OAuth 尚未配置完成，当前暂时无法登录。';$('loginModeNotice').hidden=false;}
+  const result=new URLSearchParams(location.search).get('discord');
+  const messages={success:'Discord 登录成功。',registered:'普通成员注册成功。',denied:'已取消 Discord 授权。', 'not-allowed':'此 Discord 账号不在允许名单中。',unlinked:'此 Discord 账号尚未绑定成员账户，请联系管理员。','invalid-state':'授权状态已失效，请重新登录。',failed:'Discord 授权未完成，请稍后重试。'};
+  if(result&&messages[result]){$('message').textContent=messages[result];history.replaceState({},'',location.pathname);}
+}
 $('refresh').onclick=run(load);
-$('logout').onclick=run(async()=>{await api('logout',{});stopSharedStatus();$('apiKey').value='';$('keyPanel').hidden=true;$('login').hidden=false;$('account').hidden=true;});
+$('logout').onclick=run(async()=>{await api('logout',{});clearAccountView();$('message').textContent='已退出登录，可再次使用 Discord 授权登录。';});
 $('showKey').onclick=run(async()=>{const data=await api('key');$('apiBaseUrl').value=data.baseUrl || '';$('apiKey').value=data.apiKey;$('keyPanel').hidden=false;});
 $('hideKey').onclick=()=>{$('keyPanel').hidden=true;$('apiKey').value='';};
 $('copyKey').onclick=run(async()=>{await navigator.clipboard.writeText($('apiKey').value);$('message').textContent='已复制自己的 API Key';});
-load().catch(()=>{});
+async function boot(){
+  try { await load(); } catch { clearAccountView(); }
+  try { await initLoginMode(); } catch(e) {$('discordLogin').hidden=true;$('loginModeNotice').textContent=e.message+'；密码登录已关闭。';$('loginModeNotice').hidden=false;}
+}
+boot();
+window.addEventListener('pageshow', event=>{ if(event.persisted){ clearAccountView(); boot(); } });
+window.addEventListener('pagehide',()=>{ stopSharedStatus(); });

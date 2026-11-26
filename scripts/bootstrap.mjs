@@ -1,4 +1,3 @@
-import { randomBytes } from 'node:crypto';
 import { mkdir, lstat, open } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -24,7 +23,7 @@ async function ensureAbsent(filename) {
 
 export async function bootstrap({ env=process.env, dependencies, log=console.log } = {}) {
   const config=readConfig(env);
-  const protectedNames=['library.sqlite','library.sqlite-wal','library.sqlite-shm','library.json','library.json.bak','bootstrap-credentials.json','.bootstrap.lock'];
+  const protectedNames=['library.sqlite','library.sqlite-wal','library.sqlite-shm','library.json','library.json.bak','bootstrap-members.json','.bootstrap.lock'];
   for (const name of protectedNames) await ensureAbsent(path.join(config.dataDir,name));
   // 依赖在文件预检后加载；不会导入服务入口，不启动 HTTP 服务或上游请求。
   const deps=dependencies || {
@@ -37,12 +36,11 @@ export async function bootstrap({ env=process.env, dependencies, log=console.log
     const {default:Database}=await import('better-sqlite3');const probe=new Database(':memory:');probe.close();
   }
   const createdAt=new Date().toISOString();
-  const credentials=config.names.map(username=>({ user_id:deps.createId('usr'), username, password:randomBytes(24).toString('base64url'), api_key:deps.createPublicToken('NAI') }));
-  const users=credentials.map(member=>({id:member.user_id,token:member.api_key,balance:0,enabled:true,note:member.username,createdAt}));
+  const members=config.names.map(username=>({ user_id:deps.createId('usr'), username, api_key:deps.createPublicToken('NAI') }));
+  const users=members.map(member=>({id:member.user_id,token:member.api_key,balance:0,enabled:true,note:member.username,createdAt}));
   const prepared={users};
-  for (const member of credentials) await deps.setMemberCredentials(prepared,member.user_id,{username:member.username,password:member.password});
   const account={id:deps.createId('acct'),name:'Shared Opus',token:config.upstreamToken,enabled:true,weight:1,inFlight:0,total:0,failures:0,quotaPoints:null,quotaFixed:null,quotaPurchased:null,quotaTier:null,subscriptionActive:null,subscriptionExpiresAt:null,v5UsagePercent:null,v5UsageIsNegative:false,v5UsageTimeUntilNextPercent:null,quotaCheckedAt:'',quotaError:'',cooldownUntil:'',createdAt};
-  const credentialPath=path.join(config.dataDir,'bootstrap-credentials.json');
+  const credentialPath=path.join(config.dataDir,'bootstrap-members.json');
   let store,lock;
   const oldMask=process.umask(0o077);
   try {
@@ -51,15 +49,15 @@ export async function bootstrap({ env=process.env, dependencies, log=console.log
     try {lock=await open(path.join(config.dataDir,'.bootstrap.lock'),'wx',0o600);} catch(error) {if(error.code==='EEXIST')reject('已有初始化记录，拒绝重复运行。');throw error;}
     await lock.writeFile(JSON.stringify({createdAt})+'\n','utf8');await lock.sync();await lock.close();lock=null;
     for (const name of protectedNames.filter(name=>name!=='.bootstrap.lock')) await ensureAbsent(path.join(config.dataDir,name));
-    // 在持久化用户前保存一次性随机凭据，避免已建账户却无法找回初始密码。
+    // 仅保存成员名称与 API Key；密码登录已关闭，不生成或输出密码。
     const output=await open(credentialPath,'wx',0o600);
-    try {await output.chmod(0o600);await output.writeFile(JSON.stringify({createdAt,accounts:credentials},null,2)+'\n','utf8');await output.sync();} finally {await output.close();}
+    try {await output.chmod(0o600);await output.writeFile(JSON.stringify({createdAt,accounts:members},null,2)+'\n','utf8');await output.sync();} finally {await output.close();}
     store=new deps.JsonStore(config.dataDir);
     await store.init();
     await store.update(db=>{
       if (['users','accounts','cards','jobs','images','ledger'].some(name=>(db[name] || []).length) || db.settings?.fairQuota) reject('数据库并非空白，初始化已停止，未覆盖现有账户。');
       db.users=prepared.users;db.accounts=[account];
-      deps.configureFairQuota(db,credentials.map(member=>member.user_id));
+      deps.configureFairQuota(db,members.map(member=>member.user_id));
       // 不预发额度。首次官方刷新确认有效 Opus 后，才按真实剩余资源初始化。
       db.settings.fairQuota.autoAnlasFallback=false;
     },{collections:['settings','users','accounts'],includeSettings:true,immediate:true});
@@ -69,7 +67,7 @@ export async function bootstrap({ env=process.env, dependencies, log=console.log
     if(store)await store.close();
     process.umask(oldMask);
   }
-  log(`初始化完成；四个成员的登录凭据和 API Key 已保存至：${credentialPath}`);
+  log(`初始化完成；四个成员名称和 API Key 已保存至：${credentialPath}`);
   return {credentialPath,memberCount:4};
 }
 
