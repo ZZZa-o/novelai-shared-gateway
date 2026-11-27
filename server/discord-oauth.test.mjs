@@ -69,9 +69,9 @@ test('authorization code exchange reads the Discord user ID without exposing acc
 
 test('authorization exchange rejects upstream failures and invalid identities', async () => {
   const settings = discordOAuthSettings(env);
-  await assert.rejects(exchangeDiscordCode('synthetic-code', settings, async () => new Response('{}', { status: 401 })), /Discord 授权失败/);
+  await assert.rejects(exchangeDiscordCode('synthetic-code', settings, async () => new Response('{}', { status: 401 })), /请稍后重新发起 Discord 授权登录/);
   const fetchImpl = async url => url.endsWith('/oauth2/token')
     ? new Response(JSON.stringify({ access_token: 'synthetic-access-token' }), { status: 200 })
     : new Response(JSON.stringify({ id: 'not-a-snowflake' }), { status: 200 });
-  await assert.rejects(exchangeDiscordCode('synthetic-code', settings, fetchImpl), /Discord 账号响应无效/);
+  await assert.rejects(exchangeDiscordCode('synthetic-code', settings, fetchImpl), /请使用有效的 Discord 账号重新授权/);
 });

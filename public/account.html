@@ -4,15 +4,15 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>我的额度 · NovelAI 共享</title>
-  <link rel="stylesheet" href="/members.css?v=admin-discord-2">
-  <script type="module" src="/account.js?v=admin-discord-2"></script>
+  <link rel="stylesheet" href="/members.css?v=admin-discord-3">
+  <script type="module" src="/account.js?v=admin-discord-3"></script>
 </head>
 <body>
   <main>
     <nav><a href="/">共享账户首页</a><span>NovelAI 共享</span></nav>
     <section id="login">
       <h1>登录你的账户</h1>
-      <p>使用 Discord OAuth 登录。允许名单内的普通账号首次授权时会创建零余额、未分组成员，无需提前绑定；管理员身份直接进入独立后台。</p>
+      <p>使用 Discord 授权登录。允许名单内的普通账号首次授权后自动开通零余额、未分组账户；管理员授权后进入独立管理后台。</p>
       <p id="loginModeNotice" class="notice" role="status" hidden></p>
       <div id="discordLogin" hidden>
         <button id="discordLoginButton" type="button">使用 Discord 授权登录</button>
@@ -22,14 +22,14 @@
       <header><div><h1 id="welcome">我的额度</h1><p id="group"></p></div><button id="logout" class="secondary">退出登录</button></header>
       <p id="status" class="notice"></p>
       <div class="cards">
-        <article><h2>V5 恢复额度</h2><strong id="v5">—</strong><progress id="v5bar" max="100" value="0"></progress><p id="recovery"></p><small>单次消耗为估算值。恢复优先分给未满额成员，个人最多恢复到自己的上限；不用且满额时无法继续积攒。</small></article>
+        <article><h2>V5 恢复额度</h2><strong id="v5">—</strong><progress id="v5bar" max="100" value="0"></progress><p id="recovery"></p><small>单次消耗按估算值计算。系统优先为未满额成员恢复额度，每位成员最多恢复至个人上限；额度释放后继续参与恢复分配。</small></article>
         <article><h2>订阅 Anlas</h2><strong id="fixed">—</strong><p id="fixedHeld"></p></article>
-        <article><h2>购买 Anlas</h2><strong id="purchased">—</strong><p id="purchasedHeld"></p><small>需请求明确授权，且官方订阅余额耗尽并完成对账后才能使用。</small></article>
+        <article><h2>购买 Anlas</h2><strong id="purchased">—</strong><p id="purchasedHeld"></p><small>经明确授权并完成对账后，可在官方订阅余额用尽时使用购买 Anlas。</small></article>
       </div>
       <div class="actions"><button id="refresh" class="secondary">刷新额度</button><button id="showKey" class="secondary">查看我的 API Key</button></div>
       <div id="keyPanel" hidden><label>Base URL<input id="apiBaseUrl" readonly></label><label>我的 API Key<input id="apiKey" readonly type="password"></label><button id="copyKey" class="secondary">复制 Key</button><button id="hideKey" class="secondary">隐藏</button></div>
       <h2>最近 30 条调用</h2><div class="tablewrap"><table><thead><tr><th>时间</th><th>模型</th><th>状态</th><th>额度记录</th></tr></thead><tbody id="jobs"></tbody></table></div>
-      <p class="muted">账户、Discord 绑定、分组和额度分配由管理员管理。所有成员共用本 Opus 的并发容量，上限 4；有在途任务时错开发送，官方限流时自动退避。</p>
+      <p class="muted">管理员管理账户、Discord 绑定、分组和额度分配。成员共享 Opus 并发容量，最多 4 个任务；系统会错峰处理请求，并在官方限流时自动退避。</p>
     </section>
     <p id="message" role="status"></p>
   </main>

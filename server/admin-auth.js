@@ -16,7 +16,7 @@ export function adminUserId(env = process.env) {
 
 export function createAdminSession(now = Date.now()) {
   prune(now);
-  if (sessions.size >= 10000) fail(503, '管理员会话暂不可用，请稍后重试');
+  if (sessions.size >= 10000) fail(503, '当前管理员登录请求较多，请稍后重试。');
   const token = randomBytes(32).toString('base64url');
   const csrfToken = randomBytes(32).toString('base64url');
   sessions.set(token, { csrfToken, createdAt: now, expiresAt: now + ttlMs });

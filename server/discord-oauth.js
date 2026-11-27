@@ -48,8 +48,8 @@ function pruneStates(now) {
 
 export function issueDiscordOAuthState(binding = '', intent = 'login', now = Date.now()) {
   pruneStates(now);
-  if (states.size >= 10000) fail(503, 'Discord 登录状态暂不可用，请稍后重试');
-  if (!['login', 'register'].includes(intent)) fail(400, 'Discord 授权意图无效');
+  if (states.size >= 10000) fail(503, '当前登录请求较多，请稍后重试。');
+  if (!['login', 'register'].includes(intent)) fail(400, '请重新开始 Discord 授权登录。');
   const state = randomBytes(32).toString('base64url');
   states.set(state, { binding: String(binding || ''), intent, expiresAt: now + stateTtlMs });
   return state;
@@ -74,7 +74,7 @@ export function consumeDiscordOAuthState(state, binding = '', now = Date.now()) 
 }
 
 export function discordAuthorizationUrl(settings, state) {
-  if (!settings?.ready) fail(503, 'Discord 登录尚未完成配置');
+  if (!settings?.ready) fail(503, '请由管理员完成 Discord 登录配置。');
   const url = new URL('https://discord.com/oauth2/authorize');
   url.searchParams.set('client_id', settings.clientId);
   url.searchParams.set('redirect_uri', settings.redirectUri);
@@ -85,8 +85,8 @@ export function discordAuthorizationUrl(settings, state) {
 }
 
 export async function exchangeDiscordCode(code, settings, fetchImpl = globalThis.fetch) {
-  if (!settings?.ready) fail(503, 'Discord 登录尚未完成配置');
-  if (typeof code !== 'string' || code.length < 1 || code.length > 2048) fail(400, 'Discord 授权码无效');
+  if (!settings?.ready) fail(503, '请由管理员完成 Discord 登录配置。');
+  if (typeof code !== 'string' || code.length < 1 || code.length > 2048) fail(400, '请从 Discord 授权页重新开始登录。');
   const timeout = AbortSignal.timeout(10000);
   let tokenResponse;
   try {
@@ -101,11 +101,11 @@ export async function exchangeDiscordCode(code, settings, fetchImpl = globalThis
         redirect_uri: settings.redirectUri
       })
     });
-  } catch { fail(502, '无法连接 Discord 完成授权，请稍后重试'); }
-  if (!tokenResponse?.ok) fail(502, 'Discord 授权失败，请稍后重试');
+  } catch { fail(502, '请稍后重新连接 Discord 完成授权。'); }
+  if (!tokenResponse?.ok) fail(502, '请稍后重新发起 Discord 授权登录。');
   let token;
-  try { token = await tokenResponse.json(); } catch { fail(502, 'Discord 授权响应无效'); }
-  if (typeof token?.access_token !== 'string' || token.access_token.length < 1 || token.access_token.length > 8192) fail(502, 'Discord 授权响应无效');
+  try { token = await tokenResponse.json(); } catch { fail(502, '请重新发起 Discord 授权登录。'); }
+  if (typeof token?.access_token !== 'string' || token.access_token.length < 1 || token.access_token.length > 8192) fail(502, '请重新发起 Discord 授权登录。');
 
   let userResponse;
   try {
@@ -113,10 +113,10 @@ export async function exchangeDiscordCode(code, settings, fetchImpl = globalThis
       method: 'GET', signal: timeout,
       headers: { authorization: `Bearer ${token.access_token}`, accept: 'application/json' }
     });
-  } catch { fail(502, '无法读取 Discord 账号信息，请稍后重试'); }
-  if (!userResponse?.ok) fail(502, '无法读取 Discord 账号信息，请稍后重试');
+  } catch { fail(502, '请稍后重新发起 Discord 授权登录。'); }
+  if (!userResponse?.ok) fail(502, '请稍后重新发起 Discord 授权登录。');
   let user;
-  try { user = await userResponse.json(); } catch { fail(502, 'Discord 账号响应无效'); }
-  if (typeof user?.id !== 'string' || !snowflake.test(user.id)) fail(502, 'Discord 账号响应无效');
+  try { user = await userResponse.json(); } catch { fail(502, '请使用有效的 Discord 账号重新授权。'); }
+  if (typeof user?.id !== 'string' || !snowflake.test(user.id)) fail(502, '请使用有效的 Discord 账号重新授权。');
   return user.id;
 }

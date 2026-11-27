@@ -21,8 +21,8 @@ function sameOrigin(req) {
   const origin = req.headers.origin;
   const local = /^(localhost|127\.0\.0\.1)(:\d+)?$/.test(host);
   const expected = `${local ? 'http' : 'https'}://${host}`;
-  if ((origin && origin !== expected) || req.headers['sec-fetch-site'] === 'cross-site') error(403, '此接口仅允许本站访问');
-  if (!['GET', 'HEAD'].includes(req.method) && origin !== expected) error(403, '缺少本站 Origin');
+  if ((origin && origin !== expected) || req.headers['sec-fetch-site'] === 'cross-site') error(403, '请通过本站页面访问此功能。');
+  if (!['GET', 'HEAD'].includes(req.method) && origin !== expected) error(403, '请从本站页面提交此操作。');
 }
 function reply(res, status, value) {
   const text = JSON.stringify(value);
@@ -30,11 +30,11 @@ function reply(res, status, value) {
   res.end(text);
 }
 async function json(req) {
-  if (!String(req.headers['content-type'] || '').startsWith('application/json')) error(415, '仅接受 JSON');
+  if (!String(req.headers['content-type'] || '').startsWith('application/json')) error(415, '请使用本站页面提交此操作。');
   let size = 0; const chunks = [];
-  for await (const chunk of req) { size += chunk.length; if (size > 32768) error(413, '请求过大'); chunks.push(chunk); }
-  let value; try { value = JSON.parse(Buffer.concat(chunks).toString('utf8')); } catch { error(400, 'JSON 格式错误'); }
-  if (!value || Array.isArray(value) || typeof value !== 'object') error(400, '请求内容无效');
+  for await (const chunk of req) { size += chunk.length; if (size > 32768) error(413, '请缩小请求内容后重试。'); chunks.push(chunk); }
+  let value; try { value = JSON.parse(Buffer.concat(chunks).toString('utf8')); } catch { error(400, '请重新填写并提交请求内容。'); }
+  if (!value || Array.isArray(value) || typeof value !== 'object') error(400, '请填写有效的请求内容。');
   return value;
 }
 function setCookie(req, res, token, sameSite = 'Strict') {
@@ -53,13 +53,13 @@ function setTransactionCookie(req, res, token) { setNamedCookie(req, res, transa
 function adminSession(req) { return authenticateAdminSession(readCookie(req, adminCookieName)); }
 function requireAdminSession(req) {
   const session = adminSession(req);
-  if (!session) error(401, '管理员会话无效或已过期');
+  if (!session) error(401, '请使用 Discord 重新授权后继续管理。');
   return session;
 }
 function requireAdminBrowserWrite(req) {
   const session = requireAdminSession(req);
   sameOrigin(req);
-  if (!validAdminCsrf(session, String(req.headers['x-csrf-token'] || ''))) error(403, '管理员 CSRF 校验失败');
+  if (!validAdminCsrf(session, String(req.headers['x-csrf-token'] || ''))) error(403, '请刷新管理页面后重新提交。');
   return session;
 }
 
@@ -88,10 +88,10 @@ export async function handleMemberRoutes(req, res, url, deps) {
   }
   if (url.pathname === '/api/member/discord/start' && req.method === 'GET') {
     const settings = discordOAuthSettings(env);
-    if (!settings.enabled) error(404, 'Discord 登录尚未启用');
-    if (!settings.ready) error(503, 'Discord 登录配置不完整，暂不可用');
+    if (!settings.enabled) error(404, '请由管理员完成 Discord 登录配置后开放入口。');
+    if (!settings.ready) error(503, '请由管理员完成 Discord 登录配置后重试。');
     const intent = url.searchParams.get('intent') === 'register' ? 'register' : 'login';
-    if (intent === 'register' && !settings.verified) error(409, 'Discord 注册仅在 OAuth 完成验证后可用');
+    if (intent === 'register' && !settings.verified) error(409, '完成 Discord OAuth 验证后即可开放普通成员首次授权。');
     const transaction = randomBytes(32).toString('base64url');
     const state = issueDiscordOAuthState(transaction, intent);
     setTransactionCookie(req, res, transaction);
@@ -100,7 +100,7 @@ export async function handleMemberRoutes(req, res, url, deps) {
   }
   if (oauthCallback) {
     const settings = discordOAuthSettings(env);
-    if (!settings.enabled || !settings.ready) error(503, 'Discord 登录配置不完整，暂不可用');
+    if (!settings.enabled || !settings.ready) error(503, '请由管理员完成 Discord 登录配置后重试。');
     const transaction = readCookie(req, transactionCookieName);
     const oauthTransaction = consumeDiscordOAuthTransaction(url.searchParams.get('state'), transaction);
     if (!oauthTransaction) { setTransactionCookie(req, res, ''); redirectAccount(res, 'invalid-state'); return true; }
@@ -120,11 +120,11 @@ export async function handleMemberRoutes(req, res, url, deps) {
       const matches = db.users.filter(item => item.discordAuth?.discordUserId === discordUserId);
       const active = matches.find(item => item.enabled === true);
       if (active) return { user: active, created: false };
-      if (matches.length) error(409, '该 Discord 账号已绑定停用账户，请联系管理员');
+      if (matches.length) error(409, '请联系管理员启用该 Discord 账号绑定的成员账户。');
       // In OAuth testing mode, existing accounts may sign in but an unknown ID
       // must not create an account until the admin has verified the full flow.
       if (!settings.verified) return { user: null, created: false };
-      if (db.users.length >= 200) error(409, '账户数已达上限');
+      if (db.users.length >= 200) error(409, '成员名额已满，请联系管理员规划账户。');
       const created = {
         id: deps.createId('usr'), token: deps.createPublicToken('NAI'), balance: 0, enabled: true,
         note: 'Discord 成员', createdAt: new Date().toISOString(),
@@ -143,7 +143,7 @@ export async function handleMemberRoutes(req, res, url, deps) {
       if (req.method === 'GET') requireAdminSession(req);
       else requireAdminBrowserWrite(req);
     } else {
-      if (!/^(127\.0\.0\.1|localhost)(:\d+)?$/.test(String(req.headers.host || ''))) error(404, 'not found.');
+      if (!/^(127\.0\.0\.1|localhost)(:\d+)?$/.test(String(req.headers.host || ''))) error(404, '请检查链接并从本站首页重新打开。');
       deps.assertAdmin(req, url);
     }
     if (req.method === 'GET') {
@@ -161,7 +161,7 @@ export async function handleMemberRoutes(req, res, url, deps) {
       }, { collections: ['settings'] });
       reply(res, 200, payload); return true;
     }
-    if (req.method !== 'POST') error(405, 'method not allowed');
+    if (req.method !== 'POST') error(405, '请从管理页面提交此操作。');
     const body = await json(req);
     if (['transfer-quota','preview-delete-member','delete-member'].includes(body.action)) {
       const preview=body.action==='preview-delete-member';
@@ -169,10 +169,10 @@ export async function handleMemberRoutes(req, res, url, deps) {
       reply(res,200,result);return true;
     }
     if (body.action === 'fallback-policy') {
-      if (typeof body.enabled !== 'boolean') error(400, 'enabled 必须为布尔值');
+      if (typeof body.enabled !== 'boolean') error(400, '请提供有效的启用状态。');
       await store.update(db => {
         const state = db.settings.fairQuota;
-        if (!state?.enabled) error(409, '共享账本尚未配置');
+        if (!state?.enabled) error(409, '请先在管理后台配置共享账本。');
         state.autoAnlasFallback = body.enabled;
         state.policyHistory = [...(state.policyHistory || []), { at: Date.now(), actor: 'administrator', autoAnlasFallback: body.enabled }].slice(-1000);
       }, { collections: ['settings'], immediate: true });
@@ -180,16 +180,16 @@ export async function handleMemberRoutes(req, res, url, deps) {
     }
     if (body.action === 'member-key') {
       const result=await store.update(db=>{
-        const user=db.users.find(u=>u.id===body.userId);if(!user)error(404,'成员不存在');
+        const user=db.users.find(u=>u.id===body.userId);if(!user)error(404,'请先选择要管理的成员。');
         return {apiKey:user.token,modelAccess:user.modelAccess===V45_ONLY_MODEL_ACCESS?V45_ONLY_MODEL_ACCESS:'all'};
       },{persist:false});
       reply(res,200,result);return true;
     }
     if (body.action === 'member-status') {
-      if(typeof body.enabled!=='boolean')error(400,'enabled 必须为布尔值');
+      if(typeof body.enabled!=='boolean')error(400,'请提供有效的启用状态。');
       const result=await store.update(db=>{
-        const user=db.users.find(u=>u.id===body.userId);if(!user)error(404,'成员不存在');
-        if(!body.enabled&&(db.jobs.some(job=>job.userToken===user.token&&['queued','running'].includes(job.status))||Object.values(db.settings.fairQuota?.reservations||{}).some(charge=>charge.userId===user.id&&charge.status==='reserved')))error(409,'成员仍有排队或生成中的任务，请结清后停用');
+        const user=db.users.find(u=>u.id===body.userId);if(!user)error(404,'请先选择要管理的成员。');
+        if(!body.enabled&&(db.jobs.some(job=>job.userToken===user.token&&['queued','running'].includes(job.status))||Object.values(db.settings.fairQuota?.reservations||{}).some(charge=>charge.userId===user.id&&charge.status==='reserved')))error(409,'请等待排队和生成中的任务完成后再停用成员。');
         user.enabled=body.enabled;user.updatedAt=new Date().toISOString();
         // 停用时改变会话版本，之后重新启用也不能复活先前登录的 Cookie。
         if(!body.enabled&&user.discordAuth)user.discordAuth={...user.discordAuth,version:randomBytes(16).toString('hex')};
@@ -208,24 +208,24 @@ export async function handleMemberRoutes(req, res, url, deps) {
       },{persist:false});
       reply(res,200,result);return true;
     }
-    if (body.action === 'credentials') error(403, '成员用户名/密码认证已移除');
+    if (body.action === 'credentials') error(403, '成员请使用 Discord 授权登录。');
     if (body.action === 'member-account') {
       const hasGroup=body.groupId!==undefined&&body.groupId!==null&&body.groupId!=='';
-      if(body.modelAccess!==undefined&&!['all',V45_ONLY_MODEL_ACCESS].includes(body.modelAccess))error(400,'modelAccess 仅支持 all 或 v45-only');
-      if(body.userId&&body.modelAccess!==undefined)error(400,'现有成员不能通过此操作修改模型范围');
-      if(hasGroup&&(typeof body.groupId!=='string'||body.userId))error(400,'只有创建新成员时可以指定 groupId');
-      if(typeof body.discordUserId!=='string')error(400,'Discord 用户 ID 格式无效');
+      if(body.modelAccess!==undefined&&!['all',V45_ONLY_MODEL_ACCESS].includes(body.modelAccess))error(400,'请选择全部可用模型或仅限 V4.5。');
+      if(body.userId&&body.modelAccess!==undefined)error(400,'请联系管理员调整现有成员的模型范围。');
+      if(hasGroup&&(typeof body.groupId!=='string'||body.userId))error(400,'创建新成员时可同时选择分组。');
+      if(typeof body.discordUserId!=='string')error(400,'请输入 17–20 位的 Discord 用户 ID。');
       const discordUserId=body.discordUserId.trim();
-      if(discordUserId&&discordUserId===discordOAuthSettings(env).adminUserId)error(400,'管理员 Discord 用户 ID 不能绑定成员');
-      if(!body.userId&&discordOAuthSettings(env).mode!=='discord')error(409,'新建 Discord-only 成员需先完成 OAuth 配置与实际登录验证');
-      if(!body.userId&&!discordUserId)error(400,'创建成员必须绑定允许名单中的 Discord 用户 ID');
-      if(discordUserId&&(!/^\d{17,20}$/.test(discordUserId)||!allowedDiscordUserIds(env).has(discordUserId)))error(400,'该 Discord 用户 ID 不在允许名单中');
-      if(body.displayName!==undefined&&(typeof body.displayName!=='string'||body.displayName.trim().length>80))error(400,'成员名称最多 80 个字符');
+      if(discordUserId&&discordUserId===discordOAuthSettings(env).adminUserId)error(400,'管理员账号请使用独立 Discord 授权进入管理后台。');
+      if(!body.userId&&discordOAuthSettings(env).mode!=='discord')error(409,'完成 OAuth 配置并验证登录后即可创建 Discord 成员。');
+      if(!body.userId&&!discordUserId)error(400,'请绑定允许名单中的 Discord 用户 ID 后创建成员。');
+      if(discordUserId&&(!/^\d{17,20}$/.test(discordUserId)||!allowedDiscordUserIds(env).has(discordUserId)))error(400,'请输入允许名单中的 Discord 用户 ID。');
+      if(body.displayName!==undefined&&(typeof body.displayName!=='string'||body.displayName.trim().length>80))error(400,'成员名称可填写最多 80 个字符。');
       const result = await store.update(async db => {
         const draft = { ...db, users: structuredClone(db.users),settings:structuredClone(db.settings) };
         let userId = body.userId;
         if (!userId) {
-          if (draft.users.length >= 200) error(409, '账户数已达上限');
+          if (draft.users.length >= 200) error(409, '成员名额已满，请联系管理员规划账户。');
           const displayName=String(body.displayName||'').trim()||'Discord 成员';
           const user = { id: deps.createId('usr'), token: deps.createPublicToken('NAI'), balance: 0, enabled: true,
             note: displayName, createdAt: new Date().toISOString() };
@@ -233,17 +233,17 @@ export async function handleMemberRoutes(req, res, url, deps) {
           userId = user.id; draft.users.push(user);
         }
         const user=draft.users.find(item=>item.id===userId);
-        if(!user||user.enabled!==true)error(404,'账户不存在或未启用');
+        if(!user||user.enabled!==true)error(404,'请确认成员账户存在且已启用。');
         if(body.displayName!==undefined)user.note=String(body.displayName).trim()||'Discord 成员';
         if(discordUserId){
-          if(draft.users.some(item=>item.id!==userId&&item.discordAuth?.discordUserId===discordUserId))error(409,'该 Discord 用户 ID 已绑定其他成员');
+          if(draft.users.some(item=>item.id!==userId&&item.discordAuth?.discordUserId===discordUserId))error(409,'请为每个 Discord 账号指定唯一成员。');
           if(user.discordAuth?.discordUserId!==discordUserId)user.discordAuth={discordUserId,version:randomBytes(16).toString('hex')};
         }else if(user.discordAuth)delete user.discordAuth;
         user.updatedAt=new Date().toISOString();
         if(hasGroup){
           syncFairQuota(draft);
           const groups=structuredClone(draft.settings.fairQuota?.groups || []);
-          const group=groups.find(g=>g.id===body.groupId);if(!group)error(400,'指定的共享组不存在');
+          const group=groups.find(g=>g.id===body.groupId);if(!group)error(400,'请选择有效的共享分组。');
           group.members.push(userId);configureFairGroups(draft,groups,{actorId:'administrator'});
         }
         db.users = draft.users;if(hasGroup)db.settings=draft.settings;
@@ -256,14 +256,14 @@ export async function handleMemberRoutes(req, res, url, deps) {
       if(body.redistributeRemaining!==undefined&&typeof body.redistributeRemaining!=='boolean')error(400,'redistributeRemaining 必须为布尔值');
       const result = await store.update(db => {
         const currentVersion=db.settings.fairQuota?.configVersion ?? 1;
-        if(body.expectedConfigVersion!==undefined&&(!Number.isInteger(body.expectedConfigVersion)||body.expectedConfigVersion!==currentVersion))error(409,'分组已发生变化，请重新预览后保存');
+        if(body.expectedConfigVersion!==undefined&&(!Number.isInteger(body.expectedConfigVersion)||body.expectedConfigVersion!==currentVersion))error(409,'分组配置已更新，请重新预览后保存。');
         configureFairGroups(db, body.groups, { actorId: 'administrator', redistributeRemaining: body.redistributeRemaining === true });
         syncFairQuota(db);
         return { groups: db.settings.fairQuota.groups, status: db.settings.fairQuota.status,configVersion:db.settings.fairQuota.configVersion };
       }, { collections: ['settings'], immediate: true });
       reply(res, 200, result); return true;
     }
-    error(400, '不支持的管理操作');
+    error(400, '请选择有效的管理操作。');
   }
 
   if (url.pathname === '/api/admin/session' && req.method === 'GET') {
@@ -278,19 +278,19 @@ export async function handleMemberRoutes(req, res, url, deps) {
     reply(res, 200, { ok: true }); return true;
   }
 
-  if (url.pathname === '/api/member/login' && req.method === 'POST') error(403, '成员用户名/密码认证已移除，请使用 Discord 授权登录');
+  if (url.pathname === '/api/member/login' && req.method === 'POST') error(403, '请使用 Discord 授权登录。');
   if (url.pathname === '/api/member/logout' && req.method === 'POST') {
     logoutMemberSession(cookie(req)); setCookie(req, res, ''); reply(res, 200, { ok: true }); return true;
   }
   const user = await store.update(db => authenticateMemberSession(db, cookie(req)), { persist: false });
-  if (!user) error(401, '请先登录');
-  if (req.method !== 'GET') error(403, '成员账户没有管理权限，请联系管理员');
+  if (!user) error(401, '请先使用 Discord 授权登录。');
+  if (req.method !== 'GET') error(403, '成员管理请通过管理员后台完成。');
   if (url.pathname === '/api/member/shared-status') {
     const state = await store.update(db => sharedAccountStatus(db), { persist: false });
     reply(res, 200, state); return true;
   }
   if (url.pathname === '/api/member/shared-events') {
-    if ((statusStreams.get(user.id) || 0) >= 3 || [...statusStreams.values()].reduce((n, v) => n + v, 0) >= 100) error(429, '状态连接过多，请关闭多余页面');
+    if ((statusStreams.get(user.id) || 0) >= 3 || [...statusStreams.values()].reduce((n, v) => n + v, 0) >= 100) error(429, '状态页面连接已达上限，请关闭其他状态页面后重新连接。');
     statusStreams.set(user.id, (statusStreams.get(user.id) || 0) + 1);
     res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store', 'x-accel-buffering': 'no', 'connection': 'keep-alive' });
     res.flushHeaders?.();
@@ -330,5 +330,5 @@ export async function handleMemberRoutes(req, res, url, deps) {
     }), { collections: ['settings'] });
     reply(res, 200, payload); return true;
   }
-  error(404, 'not found.');
+  error(404, '请检查链接并从本站首页重新打开。');
 }

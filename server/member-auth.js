@@ -20,9 +20,9 @@ function pruneSessions(now) {
 
 export function createMemberSession(user, now = Date.now()) {
   pruneSessions(now);
-  if (sessions.size >= 10000) fail(503, '登录会话已满，请稍后重试');
+  if (sessions.size >= 10000) fail(503, '当前登录请求较多，请稍后重试。');
   const version = user?.discordAuth?.version;
-  if (!user || user.enabled !== true || !version) fail(401, '账户未启用或未绑定 Discord 登录');
+  if (!user || user.enabled !== true || !version) fail(401, '请联系管理员启用账户并绑定 Discord 登录。');
   const token = randomBytes(32).toString('base64url');
   sessions.set(token, { userId: user.id, version, expiresAt: now + ttl });
   return token;
