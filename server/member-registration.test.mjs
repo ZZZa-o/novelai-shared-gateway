@@ -68,12 +68,10 @@ async function setup(t, { env = baseEnv, users = [], settings = { fairQuota: { g
   return { db, request, authorize, setDiscordId: id => { upstreamDiscordId = id; }, cookieFrom };
 }
 
-test('未注册的普通登录不自动创建；显式注册原子创建零余额、零组成员', async t => {
-  const { db, authorize, setDiscordId } = await setup(t);
-  let response = await authorize();
-  assert.match(response.headers.location, /unlinked/);
+test('允许名单普通账号首次完成 OAuth 登录后才开户；重复登录复用零余额未分组账户', async t => {
+  const { db, authorize, setDiscordId, request, cookieFrom } = await setup(t);
   assert.equal(db.users.length, 0);
-  response = await authorize({ intent: 'register' });
+  let response = await authorize();
   assert.match(response.headers.location, /registered/);
   assert.equal(db.users.length, 1);
   assert.deepEqual(db.users[0], {
@@ -81,36 +79,67 @@ test('未注册的普通登录不自动创建；显式注册原子创建零余�
     createdAt: db.users[0].createdAt, discordAuth: { discordUserId: allowedId, version: db.users[0].discordAuth.version }
   });
   assert.deepEqual(db.settings, { fairQuota: { groups: [{ id: 'existing', members: ['old'] }], balances: { old: { v5Available: 4 } } } });
+  const memberCookie = cookieFrom(response, 'nai_member_session');
+  assert.ok(memberCookie);
+  const keyResponse = await request('/api/member/key', { cookie: memberCookie });
+  assert.equal(keyResponse.status, 200);
+  assert.equal(JSON.parse(keyResponse.text).apiKey, 'NAI-NAI');
+
+  response = await authorize();
+  assert.match(response.headers.location, /success/);
+  assert.equal(db.users.length, 1);
+
+  setDiscordId(otherAllowedId);
+  response = await authorize();
+  assert.match(response.headers.location, /registered/);
+  assert.equal(db.users.length, 2);
+  assert.equal(db.users[1].discordAuth.discordUserId, otherAllowedId);
+  assert.equal(db.users[1].balance, 0);
+  assert.ok(!db.settings.fairQuota.groups.some(group => group.members.includes(db.users[1].id)));
+
   setDiscordId(allowedId);
   const second = await authorize({ intent: 'register' });
   assert.match(second.headers.location, /registered/);
-  assert.equal(db.users.length, 1);
+  assert.equal(db.users.length, 2);
 });
 
 test('管理员永远只建立管理员会话，不能通过注册成为普通成员；非名单拒绝', async t => {
-  const { db, authorize, setDiscordId } = await setup(t);
+  const existingMember = { id: 'member01', token: 'NAI-member01', enabled: true, balance: 0,
+    discordAuth: { discordUserId: adminId, version: 'preexisting-binding' } };
+  const { db, authorize, setDiscordId, cookieFrom } = await setup(t, { users: [existingMember] });
+  const beforeAdminOAuth = structuredClone(db.users);
   setDiscordId(adminId);
-  let response = await authorize({ intent: 'register' });
+  let response = await authorize();
   assert.match(response.headers.location, /admin\/members/);
-  assert.equal(db.users.length, 0);
+  assert.ok(cookieFrom(response, 'nai_admin_session'));
+  assert.equal(cookieFrom(response, 'nai_member_session'), '');
+  assert.deepEqual(db.users, beforeAdminOAuth);
+  response = await authorize({ intent: 'register' });
+  assert.match(response.headers.location, /admin\/members/);
+  assert.ok(cookieFrom(response, 'nai_admin_session'));
+  assert.equal(cookieFrom(response, 'nai_member_session'), '');
+  assert.deepEqual(db.users, beforeAdminOAuth);
   setDiscordId('999999999999999999');
   response = await authorize({ intent: 'register' });
   assert.match(response.headers.location, /not-allowed/);
-  assert.equal(db.users.length, 0);
+  assert.deepEqual(db.users, beforeAdminOAuth);
 });
 
-test('停用绑定账户不能被注册复活或重复创建', async t => {
+test('停用绑定账户不能被普通 OAuth 登录复活或重复创建', async t => {
   const { db, authorize } = await setup(t, { users: [{ id: 'disabled', token: 'NAI-disabled', enabled: false, balance: 7, discordAuth: { discordUserId: allowedId, version: 'old' } }] });
-  const response = await authorize({ intent: 'register' });
+  const response = await authorize();
   assert.equal(response.status, 409);
   assert.equal(db.users.length, 1);
   assert.equal(db.users[0].enabled, false);
 });
 
-test('注册 state 绑定 transaction cookie 且一次性；测试模式不可注册', async t => {
+test('注册 state 绑定 transaction cookie 且一次性；测试模式不自动创建未登记成员', async t => {
   const { request, authorize, db } = await setup(t, { env: { ...baseEnv, DISCORD_OAUTH_VERIFIED: 'false' } });
   let response = await request('/api/member/discord/start?intent=register');
   assert.equal(response.status, 409);
+  assert.equal(db.users.length, 0);
+  response = await authorize();
+  assert.match(response.headers.location, /unlinked/);
   assert.equal(db.users.length, 0);
 
   const configured = await setup(t);
@@ -121,9 +150,10 @@ test('注册 state 绑定 transaction cookie 且一次性；测试模式不可�
   assert.match(response.headers.location, /invalid-state/);
 });
 
-test('并发显式注册经过串行原子更新只创建一个账户', async t => {
+test('并发首次 OAuth 登录经过串行原子更新只创建一个账户', async t => {
   const { db, authorize } = await setup(t);
-  const results = await Promise.all([authorize({ intent: 'register' }), authorize({ intent: 'register' })]);
+  const results = await Promise.all([authorize(), authorize()]);
   assert.equal(db.users.length, 1);
-  assert.equal(results.filter(result => /registered/.test(result.headers.location)).length, 2);
+  assert.equal(results.filter(result => /registered/.test(result.headers.location)).length, 1);
+  assert.equal(results.filter(result => /success/.test(result.headers.location)).length, 1);
 });

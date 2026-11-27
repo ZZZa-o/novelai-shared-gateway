@@ -21,19 +21,20 @@ export function discordOAuthSettings(env = process.env) {
   const clientId = String(env.DISCORD_OAUTH_CLIENT_ID || '').trim();
   const clientSecret = String(env.DISCORD_OAUTH_CLIENT_SECRET || '').trim();
   const redirectUri = String(env.DISCORD_OAUTH_REDIRECT_URI || '').trim();
+  const rawAdminUserId = String(env.DISCORD_ADMIN_USER_ID || '').trim();
+  const adminUserId = snowflake.test(rawAdminUserId) ? rawAdminUserId : '';
   const rawIds = String(env.DISCORD_ALLOWED_USER_IDS || '').split(',').map(id => id.trim()).filter(Boolean);
   const allowedUserIds = [...new Set(rawIds.filter(id => snowflake.test(id)))];
   const idsValid = rawIds.length > 0 && rawIds.every(id => snowflake.test(id));
   const ready = enabled && snowflake.test(clientId) && clientSecret.length >= 8 && clientSecret.length <= 256
-    && validRedirectUri(redirectUri) && idsValid && allowedUserIds.length > 0;
+    && validRedirectUri(redirectUri) && idsValid && allowedUserIds.length > 0 && Boolean(adminUserId);
   const verified = ready && verifiedFlag;
-  const adminUserId = String(env.DISCORD_ADMIN_USER_ID || '').trim();
   return {
     // Password login is disabled. The testing mode permits Discord sign-in but
     // does not permit creation of new Discord-only members until verified.
     mode: !ready ? 'locked' : verified ? 'discord' : 'discord-testing',
     enabled, ready, verified, clientId, clientSecret, redirectUri, allowedUserIds,
-    adminUserId: snowflake.test(adminUserId) ? adminUserId : ''
+    adminUserId
   };
 }
 

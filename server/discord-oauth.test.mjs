@@ -11,6 +11,7 @@ const env = {
   DISCORD_OAUTH_CLIENT_ID: '123456789012345678',
   DISCORD_OAUTH_CLIENT_SECRET: 'synthetic-client-secret-value',
   DISCORD_OAUTH_REDIRECT_URI: 'https://nai.example/api/member/discord/callback',
+  DISCORD_ADMIN_USER_ID: '666666666666666666',
   DISCORD_ALLOWED_USER_IDS: `${id},222222222222222222,333333333333333333`
 };
 const verifiedEnv = { ...env, DISCORD_OAUTH_VERIFIED: 'true' };
@@ -27,6 +28,8 @@ test('OAuth 未就绪时锁定成员登录；完整配置可先试运行 Discord
 
 test('不完整或不安全的 OAuth 配置保持锁定，不回退到密码登录', () => {
   assert.equal(discordOAuthSettings({ DISCORD_OAUTH_ENABLED: 'true' }).mode, 'locked');
+  assert.equal(discordOAuthSettings({ ...env, DISCORD_ADMIN_USER_ID: '' }).mode, 'locked');
+  assert.equal(discordOAuthSettings({ ...env, DISCORD_ADMIN_USER_ID: 'invalid' }).mode, 'locked');
   assert.equal(discordOAuthSettings({ ...env, DISCORD_ALLOWED_USER_IDS: `${id},bad` }).mode, 'locked');
   assert.equal(discordOAuthSettings({ ...env, DISCORD_OAUTH_REDIRECT_URI: 'https://evil.invalid/callback' }).mode, 'locked');
   assert.equal(discordOAuthSettings({ ...env, DISCORD_OAUTH_REDIRECT_URI: 'http://nai.example/api/member/discord/callback' }).mode, 'locked');

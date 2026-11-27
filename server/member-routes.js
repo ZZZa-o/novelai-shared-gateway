@@ -116,28 +116,26 @@ export async function handleMemberRoutes(req, res, url, deps) {
       res.end(); return true;
     }
     if (!settings.allowedUserIds.includes(discordUserId)) { redirectAccount(res, 'not-allowed'); return true; }
-    if (oauthTransaction.intent === 'register') {
-      const user = await store.update(db => {
-        const matches = db.users.filter(item => item.discordAuth?.discordUserId === discordUserId);
-        const active = matches.find(item => item.enabled === true);
-        if (active) return active;
-        if (matches.length) error(409, '该 Discord 账号已绑定停用账户，请联系管理员');
-        if (db.users.length >= 200) error(409, '账户数已达上限');
-        const created = {
-          id: deps.createId('usr'), token: deps.createPublicToken('NAI'), balance: 0, enabled: true,
-          note: 'Discord 成员', createdAt: new Date().toISOString(),
-          discordAuth: { discordUserId, version: randomBytes(16).toString('hex') }
-        };
-        db.users.push(created);
-        return created;
-      }, { collections: ['users'], immediate: true });
-      setCookie(req, res, createMemberSession(user), 'Lax');
-      redirectAccount(res, 'registered'); return true;
-    }
-    const user = await store.update(db => db.users.find(u => u.discordAuth?.discordUserId === discordUserId && u.enabled === true) || null, { persist: false });
-    if (!user) { redirectAccount(res, 'unlinked'); return true; }
-    setCookie(req, res, createMemberSession(user), 'Lax');
-    redirectAccount(res, 'success'); return true;
+    const result = await store.update(db => {
+      const matches = db.users.filter(item => item.discordAuth?.discordUserId === discordUserId);
+      const active = matches.find(item => item.enabled === true);
+      if (active) return { user: active, created: false };
+      if (matches.length) error(409, '该 Discord 账号已绑定停用账户，请联系管理员');
+      // In OAuth testing mode, existing accounts may sign in but an unknown ID
+      // must not create an account until the admin has verified the full flow.
+      if (!settings.verified) return { user: null, created: false };
+      if (db.users.length >= 200) error(409, '账户数已达上限');
+      const created = {
+        id: deps.createId('usr'), token: deps.createPublicToken('NAI'), balance: 0, enabled: true,
+        note: 'Discord 成员', createdAt: new Date().toISOString(),
+        discordAuth: { discordUserId, version: randomBytes(16).toString('hex') }
+      };
+      db.users.push(created);
+      return { user: created, created: true };
+    }, { collections: ['users'], immediate: true, shouldPersist: result => result?.created === true });
+    if (!result?.user) { redirectAccount(res, 'unlinked'); return true; }
+    setCookie(req, res, createMemberSession(result.user), 'Lax');
+    redirectAccount(res, result.created || oauthTransaction.intent === 'register' ? 'registered' : 'success'); return true;
   }
   if (admin) {
     // 浏览器管理员使用独立 session；没有 session 时才进入仅 localhost 的旧运维通道。

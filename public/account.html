@@ -12,11 +12,10 @@
     <nav><a href="/">共享账户首页</a><span>NovelAI 共享</span></nav>
     <section id="login">
       <h1>登录你的账户</h1>
-      <p>请使用已绑定并获准的 Discord 账号登录后查看个人额度和调用记录。</p>
+      <p>使用 Discord OAuth 登录。允许名单内的普通账号首次授权时会创建零余额、未分组成员，无需提前绑定；管理员身份直接进入独立后台。</p>
       <p id="loginModeNotice" class="notice" role="status" hidden></p>
       <div id="discordLogin" hidden>
         <button id="discordLoginButton" type="button">使用 Discord 授权登录</button>
-        <button id="discordRegisterButton" class="secondary" type="button">注册普通成员</button>
       </div>
     </section>
     <section id="account" hidden>

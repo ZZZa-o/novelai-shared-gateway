@@ -9,4 +9,4 @@ Configure these plain-text variables in the Worker deployment environment; do no
 
 The gateway server has its own `PUBLIC_HOST` setting. Set that server-side value to the hostname in `GATEWAY_ORIGIN` so its host allowlist accepts the Worker's upstream request. Keep OAuth's `DISCORD_OAUTH_REDIRECT_URI` set to the public hostname and the fixed path `/api/member/discord/callback`.
 
-This Worker source contains no production routes or credentials. Use the synthetic `*.example` hosts in the tests as placeholders only. A successful member self-registration redirects with the fixed `registered` result; it remains disabled until the gateway has been verified and configured to allow registration.
+This Worker source contains no production routes or credentials. Use the synthetic `*.example` hosts in the tests as placeholders only. OAuth identity checks, independent administrator sessions, and first-time member creation run on the gateway origin. After the gateway has verified OAuth, an allowlisted ordinary account is created only when its owner completes the standard Discord authorization; the callback returns the fixed `registered` result for first-time accounts.

@@ -36,16 +36,14 @@ async function load() {
 }
 function run(fn) { return async event => { event?.preventDefault(); $('message').textContent='';try { await fn(); } catch(e) { $('message').textContent=e.message; } }; }
 $('discordLoginButton').onclick=()=>{location.assign('/api/member/discord/start'+cacheBust());};
-$('discordRegisterButton').onclick=()=>{location.assign('/api/member/discord/start?intent=register&v='+Date.now());};
 async function initLoginMode(){
   const {mode,discordAvailable}=await api('auth-mode');
   $('discordLogin').hidden=!discordAvailable;
-  $('discordRegisterButton').hidden=mode!=='discord';
-  if(mode==='discord'){$('loginModeNotice').textContent='Discord OAuth 已验证并启用，成员仅可通过已绑定的允许名单账号登录。';$('loginModeNotice').hidden=false;}
-  else if(mode==='discord-testing'){$('loginModeNotice').textContent='Discord OAuth 正在试运行；成员密码登录已关闭。请使用已绑定且在允许名单中的 Discord 账号。';$('loginModeNotice').hidden=false;}
-  else {$('discordRegisterButton').hidden=true;$('loginModeNotice').textContent='成员密码登录已关闭；Discord OAuth 尚未配置完成，当前暂时无法登录。';$('loginModeNotice').hidden=false;}
+  if(mode==='discord'){$('loginModeNotice').textContent='Discord OAuth 已验证并启用。已登记成员可直接登录；允许名单内的普通账号首次授权时会创建零余额、未分组成员。管理员身份会直接进入独立后台。';$('loginModeNotice').hidden=false;}
+  else if(mode==='discord-testing'){$('loginModeNotice').textContent='Discord OAuth 正在试运行；成员密码登录已关闭。现有已绑定成员可试登录，新的普通成员只会在 OAuth 验证启用后首次授权时创建。';$('loginModeNotice').hidden=false;}
+  else {$('loginModeNotice').textContent='成员密码登录已关闭；Discord OAuth 尚未配置完成，当前暂时无法登录。';$('loginModeNotice').hidden=false;}
   const result=new URLSearchParams(location.search).get('discord');
-  const messages={success:'Discord 登录成功。',registered:'普通成员注册成功。',denied:'已取消 Discord 授权。', 'not-allowed':'此 Discord 账号不在允许名单中。',unlinked:'此 Discord 账号尚未绑定成员账户，请联系管理员。','invalid-state':'授权状态已失效，请重新登录。',failed:'Discord 授权未完成，请稍后重试。'};
+  const messages={success:'Discord 登录成功。',registered:'Discord 授权成功，普通成员账户已创建或确认。',denied:'已取消 Discord 授权。', 'not-allowed':'此 Discord 账号不在允许名单中。',unlinked:'当前 OAuth 仍在试运行，尚未登记的允许名单账号需等验证启用后再登录；无需提前绑定。','invalid-state':'授权状态已失效，请重新登录。',failed:'Discord 授权未完成，请稍后重试。'};
   if(result&&messages[result]){$('message').textContent=messages[result];history.replaceState({},'',location.pathname);}
 }
 $('refresh').onclick=run(load);
