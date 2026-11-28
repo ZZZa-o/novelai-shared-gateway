@@ -94,7 +94,7 @@ test('后台退出失败不清除会话，成功退出后保留再次登录入�
 });
 
 test('成员页退出失败保留账户视图，成功后显示再次登录提示', async () => {
-  const { document, elements } = makeDocument(['login','account','welcome','group','status','v5','v5bar','recovery','fixed','purchased','fixedHeld','purchasedHeld','jobs','apiBaseUrl','apiKey','keyPanel','message','discordLogin','discordLoginButton','loginModeNotice','refresh','logout','showKey','hideKey','copyKey']);
+  const { document, elements } = makeDocument(['login','account','welcome','group','status','v5','v5bar','recovery','fixed','purchased','fixedHeld','purchasedHeld','jobs','apiBaseUrl','apiKey','keyPanel','message','siteNav','discordLogin','discordLoginButton','refresh','logout','showKey','hideKey','copyKey']);
   let logoutOk = false;
   const context = { document, location: { pathname: '/account.html', search: '' }, startSharedStatus() {}, stopSharedStatus() {}, fetch: async (url, options = {}) => {
     if (url.startsWith('/api/member/me')) return response({ username: 'u', quota: {}, jobs: [] });
@@ -111,6 +111,14 @@ test('成员页退出失败保留账户视图，成功后显示再次登录提�
   await elements.get('logout').onclick({ preventDefault() {} });
   assert.equal(elements.get('login').hidden, false);
   assert.match(elements.get('message').textContent, /再次使用 Discord/);
+});
+
+const accountHtml = fs.readFileSync(new URL('./account.html', import.meta.url), 'utf8');
+test('成员登录页只保留标题和 Discord 授权入口', () => {
+  assert.match(accountHtml, /<section id="login">\s*<h1>登录你的账户<\/h1>\s*<div id="discordLogin" hidden>\s*<button id="discordLoginButton" type="button">使用 Discord 授权登录<\/button>/);
+  assert.match(accountHtml, /<nav id="siteNav" hidden>/);
+  assert.match(accountHtml, /<p id="message" role="status" hidden>/);
+  assert.doesNotMatch(accountHtml, /loginModeNotice|允许名单内的普通账号首次授权后自动开通/);
 });
 
 const adminHtml = fs.readFileSync(new URL('./admin/members.html', import.meta.url), 'utf8');

@@ -16,7 +16,7 @@ function render(s) {
   $('sharedFixed').textContent=`${n(s.anlasFixed)} 订阅`;
   $('sharedPurchased').textContent=`购买 Anlas：${n(s.anlasPurchased)}`;
   $('sharedUpdated').textContent=`官方余额更新：${date(s.officialCheckedAt)}。每 60 秒查询，生成结束后也刷新；队列变化通常在 2 秒内推送。`;
-  const problems=[];if(s.quotaSyncError)problems.push('官方余额待重新同步');if(s.stale)problems.push(s.officialCheckedAt?`上次余额已同步于 ${date(s.officialCheckedAt)}，请刷新查看最新值`:'共享 Opus 余额将在首次同步后显示');if(s.recentFailures)problems.push(`最近一小时有 ${n(s.recentFailures)} 次请求可重新发起`);
+  const problems=[];if(s.quotaSyncError)problems.push('官方余额待重新同步');if(s.stale)problems.push(s.officialCheckedAt?'请刷新查看最新值':'共享 Opus 余额将在首次同步后显示');if(s.recentFailures)problems.push(`最近一小时有 ${n(s.recentFailures)} 次请求可重新发起`);
   $('sharedError').hidden=!problems.length;$('sharedError').textContent=problems.join(' · ');
   $('sharedConnection').textContent='状态已更新 · 接收于 '+new Date().toLocaleTimeString('zh-CN');
 }
