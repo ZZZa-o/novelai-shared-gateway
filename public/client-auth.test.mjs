@@ -7,7 +7,7 @@ const adminSource = fs.readFileSync(new URL('./admin/members.js', import.meta.ur
 const accountSource = fs.readFileSync(new URL('./account.js', import.meta.url), 'utf8').replace(/^import .*\n/, '');
 
 class Element {
-  constructor(id = '') { this.id = id; this.hidden = false; this.value = ''; this.textContent = ''; this.checked = false; this.disabled = false; this.onclick = null; this.onsubmit = null; this.oninput = null; this.onchange = null; this.dataset = {}; this.style = {}; this.classList = { toggle() {} }; }
+  constructor(id = '') { this.id = id; this.hidden = false; this.value = ''; this.textContent = ''; this.checked = false; this.disabled = false; this.onclick = null; this.onsubmit = null; this.oninput = null; this.onchange = null; this.dataset = {}; this.style = {}; const classes = new Set(); this.classList = { toggle(name, force) { if (force ?? !classes.has(name)) classes.add(name); else classes.delete(name); }, add(...names) { names.forEach(name => classes.add(name)); }, remove(...names) { names.forEach(name => classes.delete(name)); }, contains(name) { return classes.has(name); } }; }
   append(...children) { this.children = [...(this.children || []), ...children]; }
   replaceChildren(...children) { this.children = children; }
   setAttribute() {}
@@ -23,6 +23,7 @@ function makeDocument(ids) {
   const listeners = new Map();
   const document = {
     hidden: false,
+    body: new Element('body'),
     addEventListener(type, callback) { listeners.set(type, callback); },
     getElementById(id) { if (!elements.has(id)) elements.set(id, new Element(id)); return elements.get(id); },
     createElement(tag) { return new Element(tag); },
@@ -36,6 +37,7 @@ const adminIds = ['adminToken','deliveryText','displayName','discordUserId','ups
 
 function adminContext(fetchImpl, hostname = 'discord.test') {
   const { document, elements } = makeDocument(adminIds);
+  document.body.classList.add('login-view');
   const assigned = [];
   const location = { hostname, pathname: '/admin/members.html', search: '', assign(path) { assigned.push(path); } };
   const state = { users: [], groups: [], shared: {}, discordOAuthMode: 'discord', autoAnlasFallback: false, configVersion: 1 };
@@ -88,19 +90,22 @@ test('后台退出失败不清除会话，成功退出后保留再次登录入�
     return response({ ok: true });
   });
   await new Promise(resolve => setTimeout(resolve, 0));
+  assert.equal(ctx.context.document.body.classList.contains('login-view'), false, '管理员会话打开后应切换为控制台视图');
   await ctx.elements.get('disconnect').onclick({ preventDefault() {}, currentTarget: ctx.elements.get('disconnect') });
   assert.equal(ctx.elements.get('dashboard').hidden, false, '403 退出失败时不应伪造退出成功并清屏');
   assert.match(ctx.elements.get('message').textContent, /denied/);
   logoutOk = true;
   await ctx.elements.get('disconnect').onclick({ preventDefault() {}, currentTarget: ctx.elements.get('disconnect') });
   assert.equal(ctx.elements.get('connect').hidden, false);
+  assert.equal(ctx.context.document.body.classList.contains('login-view'), true, '退出后应恢复无文案的登录视图');
   assert.match(ctx.elements.get('message').textContent, /再次使用 Discord/);
 });
 
 test('成员页退出失败保留账户视图，成功后显示再次登录提示', async () => {
   const { document, elements } = makeDocument(['login','account','welcome','group','status','v5','v5bar','recovery','fixed','purchased','fixedHeld','purchasedHeld','purchasedCard','jobs','apiBaseUrl','apiKey','keyPanel','message','siteNav','discordLogin','discordLoginButton','logout','showKey','copyUrl','copyKey']);
+  document.body.classList.add('login-view');
   let logoutOk = false;
-  const context = { document, location: { pathname: '/account.html', search: '' }, startSharedStatus() {}, stopSharedStatus() {}, setSharedPurchasedAnlasVisible() {}, fetch: async (url, options = {}) => {
+  const context = { document, location: { pathname: '/account.html', search: '' }, startSharedStatus() {}, stopSharedStatus() {}, fetch: async (url, options = {}) => {
     if (url.startsWith('/api/member/me')) return response({ username: 'u', quota: {}, jobs: [] });
     if (url.startsWith('/api/member/auth-mode')) return response({ mode: 'discord', discordAvailable: true });
     if (url === '/api/member/logout') return logoutOk ? response({ ok: true }) : response({ error: 'denied' }, false, 403);
@@ -108,18 +113,23 @@ test('成员页退出失败保留账户视图，成功后显示再次登录提�
   }, URLSearchParams, Date, Math, Number, String, Boolean, JSON, console, setInterval() { return 1; }, clearInterval() {}, window: { addEventListener() {} } };
   vm.runInNewContext(accountSource, context, { filename: 'account.js' });
   await new Promise(resolve => setTimeout(resolve, 0));
+  assert.equal(document.body.classList.contains('login-view'), false, '成员授权后应进入账户视图');
   await elements.get('logout').onclick({ preventDefault() {} });
   assert.equal(elements.get('account').hidden, false);
   assert.match(elements.get('message').textContent, /denied/);
   logoutOk = true;
   await elements.get('logout').onclick({ preventDefault() {} });
   assert.equal(elements.get('login').hidden, false);
+  assert.equal(document.body.classList.contains('login-view'), true, '退出后应恢复无文案的登录视图');
   assert.match(elements.get('message').textContent, /再次使用 Discord/);
 });
 
 const accountHtml = fs.readFileSync(new URL('./account.html', import.meta.url), 'utf8');
-test('成员登录页只保留标题和 Discord 授权入口', () => {
-  assert.match(accountHtml, /<section id="login">\s*<h1>登录你的账户<\/h1>\s*<div id="discordLogin" hidden>\s*<button id="discordLoginButton" type="button">使用 Discord 授权登录<\/button>/);
+test('成员登录页只显示 Discord 图标入口，并使用粉金星空背景', () => {
+  assert.match(accountHtml, /<section id="login">\s*<div id="discordLogin" hidden>\s*<button id="discordLoginButton" class="discord-control"[^>]*aria-label="使用 Discord 授权登录"><svg/);
+  assert.doesNotMatch(accountHtml, /<h1[^>]*>登录你的账户<\/h1>|>使用 Discord 授权登录<\/button>/);
+  assert.equal((accountHtml.match(/class="star"/g) || []).length, 37, '桌面使用 37 颗星，移动端 CSS 均匀减少到 15 颗');
+  assert.match(accountHtml, /class="starfield" aria-hidden="true"/);
   assert.match(accountHtml, /<nav id="siteNav" hidden>/);
   assert.match(accountHtml, /<p id="message" role="status" hidden>/);
   assert.doesNotMatch(accountHtml, /loginModeNotice|允许名单内的普通账号首次授权后自动开通/);
@@ -169,8 +179,26 @@ test('成员 API Key 默认折叠，标题与查看同行，复制 URL 与 Key �
 });
 
 const adminHtml = fs.readFileSync(new URL('./admin/members.html', import.meta.url), 'utf8');
+const sharedStatusSource = fs.readFileSync(new URL('./shared-status.js', import.meta.url), 'utf8');
+test('普通成员共享状态只展示订阅，不渲染公共余额、队列或并发信息', () => {
+  assert.match(sharedStatusSource, /<h2>订阅<\/h2>/);
+  assert.match(sharedStatusSource, /subscriptionActive/);
+  assert.doesNotMatch(sharedStatusSource, /公共 V5|公共 Anlas|队列|并发|sharedQueue|sharedV5|sharedFixed|v5Percent|anlasFixed|anlasPurchased/);
+  assert.doesNotMatch(accountHtml, /公共 V5|公共 Anlas|共享 Opus 并发容量/);
+});
+
+test('管理员仍保留共享额度与队列概览，以及购买 Anlas 显示开关', () => {
+  assert.match(adminHtml, /id="overviewV5"/);
+  assert.match(adminHtml, /id="overviewQueue"/);
+  assert.match(adminHtml, /id="hidePurchasedAnlas"/);
+});
+
 test('后台页面声明 Discord 登录入口且紧急 Key 控件默认隐藏', () => {
+  assert.match(adminHtml, /<body class="admin-page login-view">/);
   assert.match(adminHtml, /id="discordLoginButton"/);
+  assert.match(adminHtml, /class="discord-control"[^>]*aria-label="使用 Discord 授权登录"/);
+  assert.equal((adminHtml.match(/class="star"/g) || []).length, 37);
+  assert.doesNotMatch(adminHtml, /连接管理端|使用 Discord 授权登录后，即可管理/);
   assert.match(adminHtml, /id="emergencyKeyRow" hidden/);
   assert.match(adminHtml, /id="emergencySubmit" type="submit" hidden/);
   assert.doesNotMatch(adminHtml, /使用紧急 Key 进入<\/button>/);
@@ -246,11 +274,11 @@ test('成员额度与最近调用在可见且登录时自动更新，隐藏时�
   const ids = ['login','account','welcome','group','status','v5','v5bar','recovery','fixed','purchased','fixedHeld','purchasedHeld','purchasedCard','jobs','apiBaseUrl','apiKey','keyPanel','message','siteNav','discordLogin','discordLoginButton','logout','showKey','copyUrl','copyKey'];
   const { document, elements, listeners } = makeDocument(ids);
   let meReads = 0, displayReads = 0, intervalCallback, intervalMs, nextTimer = 1;
-  const cleared = [], windowListeners = new Map(), visibilityCalls = [];
+  const cleared = [], windowListeners = new Map();
   const context = {
     document,
     location: { pathname: '/account.html', search: '' },
-    startSharedStatus() {}, stopSharedStatus() {}, setSharedPurchasedAnlasVisible(visible) { visibilityCalls.push(visible); },
+    startSharedStatus() {}, stopSharedStatus() {},
     fetch: async url => {
       if (url.startsWith('/api/member/me')) { meReads++; return response({ username: 'u', quota: { anlasPurchasedAvailable: 9 }, jobs: [] }); }
       if (url.startsWith('/api/member/display-settings')) { displayReads++; return response({ showPurchasedAnlas: false }); }
@@ -267,7 +295,6 @@ test('成员额度与最近调用在可见且登录时自动更新，隐藏时�
   assert.equal(meReads, 1);
   assert.equal(displayReads, 1);
   assert.equal(elements.get('purchasedCard').hidden, true);
-  assert.equal(visibilityCalls.at(-1), false);
   assert.equal(intervalMs, 30000);
   await intervalCallback();
   assert.equal(meReads, 2, '自动刷新应重新读取个人账本与调用记录');
@@ -291,20 +318,17 @@ test('成员页不再显示或绑定仅用于重新读取个人额度的按钮',
   assert.match(accountSource, /setInterval\(async\(\)=>[\s\S]*?30000\)/);
 });
 
-test('共享状态卡片隐藏购买 Anlas 后可立即按最近状态恢复显示', () => {
+test('成员共享状态渲染器只更新订阅有效期，不消费或展示公共余额字段', () => {
   const source = fs.readFileSync(new URL('./shared-status.js', import.meta.url), 'utf8')
     .replace(/export function /g, 'function ')
-    + '\nglobalThis.__renderShared = render; globalThis.__setPurchasedVisible = setSharedPurchasedAnlasVisible;';
+    + '\nglobalThis.__renderShared = render;';
   const { document, elements } = makeDocument(['status']);
-  const context = { document, Date, Number, Math, JSON, window: { addEventListener() {} } };
+  const context = { document, Date, Number, JSON, window: { addEventListener() {} } };
   vm.runInNewContext(source, context, { filename: 'shared-status.js' });
   context.__renderShared({ status: 'active', subscriptionActive: true, expiresAt: '2026-11-29T00:00:00.000Z', running: 0, concurrencyLimit: 4, queued: 0, v5Percent: 50, anlasFixed: 100, anlasPurchased: 23, officialCheckedAt: '2026-11-28T00:00:00.000Z' });
-  context.__setPurchasedVisible(false);
-  assert.equal(elements.get('sharedPurchased').hidden, true);
-  assert.equal(elements.get('sharedPurchased').textContent, '');
-  assert.equal(elements.get('sharedPurchasedNote').hidden, true);
-  context.__setPurchasedVisible(true);
-  assert.equal(elements.get('sharedPurchased').hidden, false);
-  assert.equal(elements.get('sharedPurchased').textContent, '购买 Anlas：23');
-  assert.equal(elements.get('sharedPurchasedNote').hidden, false);
+  assert.equal(elements.get('subscriptionStatus').textContent, '有效');
+  assert.match(elements.get('sharedSubscription').textContent, /^到期 /);
+  context.__renderShared({ status: 'inactive_opus', subscriptionActive: false, expiresAt: null, v5Percent: 50, anlasFixed: 100, anlasPurchased: 23, running: 3, queued: 2 });
+  assert.equal(elements.get('subscriptionStatus').textContent, '待确认');
+  assert.equal(elements.get('sharedSubscription').textContent, '请联系管理员确认订阅状态。');
 });

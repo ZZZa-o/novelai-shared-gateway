@@ -4,16 +4,54 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>我的额度 · NovelAI 共享</title>
-  <link rel="stylesheet" href="/members.css?v=api-key-controls-1">
-  <script type="module" src="/account.js?v=api-key-controls-1"></script>
+  <link rel="stylesheet" href="/members.css?v=pink-yellow-ui-1">
+  <script type="module" src="/account.js?v=pink-yellow-ui-1"></script>
 </head>
-<body>
+<body class="login-view">
+  <div class="starfield" aria-hidden="true">
+    <span class="star" style="--x:4%;--y:9%;--size:18px;--tone:#d991a2;--duration:11s;--delay:-4s;--dx:7px;--dy:-12px">✦</span>
+    <span class="star" style="--x:12%;--y:24%;--size:13px;--tone:#d4a744;--duration:14s;--delay:-8s;--dx:-8px;--dy:-13px">✧</span>
+    <span class="star" style="--x:21%;--y:11%;--size:10px;--tone:#dc9baa;--duration:9s;--delay:-2s;--dx:8px;--dy:-8px">✧</span>
+    <span class="star" style="--x:31%;--y:19%;--size:17px;--tone:#cda146;--duration:13s;--delay:-6s;--dx:-7px;--dy:-15px">✦</span>
+    <span class="star" style="--x:42%;--y:8%;--size:12px;--tone:#d990a1;--duration:10s;--delay:-7s;--dx:9px;--dy:-10px">✧</span>
+    <span class="star" style="--x:53%;--y:17%;--size:20px;--tone:#d4a744;--duration:15s;--delay:-3s;--dx:-8px;--dy:-12px">✦</span>
+    <span class="star" style="--x:65%;--y:8%;--size:11px;--tone:#d991a2;--duration:8s;--delay:-1s;--dx:7px;--dy:-9px">✧</span>
+    <span class="star" style="--x:76%;--y:18%;--size:16px;--tone:#cda146;--duration:12s;--delay:-9s;--dx:-9px;--dy:-10px">✧</span>
+    <span class="star" style="--x:89%;--y:8%;--size:19px;--tone:#d990a1;--duration:14s;--delay:-5s;--dx:6px;--dy:-14px">✦</span>
+    <span class="star" style="--x:96%;--y:29%;--size:12px;--tone:#d4a744;--duration:10s;--delay:-6s;--dx:-8px;--dy:-9px">✧</span>
+    <span class="star" style="--x:6%;--y:39%;--size:14px;--tone:#cda146;--duration:13s;--delay:-10s;--dx:8px;--dy:-13px">✧</span>
+    <span class="star" style="--x:17%;--y:51%;--size:20px;--tone:#d990a1;--duration:15s;--delay:-8s;--dx:-10px;--dy:-10px">✦</span>
+    <span class="star" style="--x:27%;--y:36%;--size:11px;--tone:#d4a744;--duration:9s;--delay:-5s;--dx:6px;--dy:-12px">✧</span>
+    <span class="star" style="--x:37%;--y:48%;--size:15px;--tone:#d991a2;--duration:12s;--delay:-1s;--dx:-7px;--dy:-13px">✧</span>
+    <span class="star" style="--x:48%;--y:34%;--size:10px;--tone:#cda146;--duration:8s;--delay:-3s;--dx:8px;--dy:-8px">✧</span>
+    <span class="star" style="--x:59%;--y:44%;--size:18px;--tone:#d990a1;--duration:14s;--delay:-11s;--dx:-9px;--dy:-12px">✦</span>
+    <span class="star" style="--x:70%;--y:34%;--size:12px;--tone:#d4a744;--duration:10s;--delay:-4s;--dx:7px;--dy:-10px">✧</span>
+    <span class="star" style="--x:82%;--y:46%;--size:17px;--tone:#d991a2;--duration:13s;--delay:-7s;--dx:-7px;--dy:-15px">✦</span>
+    <span class="star" style="--x:93%;--y:55%;--size:11px;--tone:#cda146;--duration:9s;--delay:-2s;--dx:8px;--dy:-9px">✧</span>
+    <span class="star" style="--x:3%;--y:68%;--size:18px;--tone:#d990a1;--duration:14s;--delay:-9s;--dx:8px;--dy:-11px">✦</span>
+    <span class="star" style="--x:14%;--y:82%;--size:12px;--tone:#d4a744;--duration:10s;--delay:-5s;--dx:-7px;--dy:-13px">✧</span>
+    <span class="star" style="--x:25%;--y:69%;--size:16px;--tone:#d991a2;--duration:12s;--delay:-12s;--dx:9px;--dy:-12px">✧</span>
+    <span class="star" style="--x:36%;--y:88%;--size:20px;--tone:#cda146;--duration:15s;--delay:-6s;--dx:-8px;--dy:-14px">✦</span>
+    <span class="star" style="--x:47%;--y:74%;--size:11px;--tone:#d990a1;--duration:9s;--delay:-7s;--dx:7px;--dy:-10px">✧</span>
+    <span class="star" style="--x:58%;--y:91%;--size:15px;--tone:#d4a744;--duration:13s;--delay:-3s;--dx:-9px;--dy:-11px">✧</span>
+    <span class="star" style="--x:69%;--y:77%;--size:19px;--tone:#d991a2;--duration:15s;--delay:-10s;--dx:8px;--dy:-14px">✦</span>
+    <span class="star" style="--x:80%;--y:89%;--size:12px;--tone:#cda146;--duration:10s;--delay:-8s;--dx:-7px;--dy:-9px">✧</span>
+    <span class="star" style="--x:91%;--y:76%;--size:17px;--tone:#d990a1;--duration:12s;--delay:-1s;--dx:9px;--dy:-13px">✧</span>
+    <span class="star" style="--x:8%;--y:94%;--size:10px;--tone:#d4a744;--duration:8s;--delay:-5s;--dx:-8px;--dy:-8px">✧</span>
+    <span class="star" style="--x:23%;--y:29%;--size:12px;--tone:#cda146;--duration:11s;--delay:-6s;--dx:7px;--dy:-8px">✧</span>
+    <span class="star" style="--x:45%;--y:22%;--size:12px;--tone:#d991a2;--duration:9s;--delay:-4s;--dx:-6px;--dy:-8px">✧</span>
+    <span class="star" style="--x:73%;--y:62%;--size:13px;--tone:#d4a744;--duration:11s;--delay:-9s;--dx:7px;--dy:-8px">✦</span>
+    <span class="star" style="--x:87%;--y:31%;--size:12px;--tone:#d991a2;--duration:8s;--delay:-2s;--dx:-7px;--dy:-8px">✧</span>
+    <span class="star" style="--x:32%;--y:58%;--size:12px;--tone:#d4a744;--duration:10s;--delay:-7s;--dx:6px;--dy:-8px">✦</span>
+    <span class="star" style="--x:64%;--y:64%;--size:12px;--tone:#d991a2;--duration:12s;--delay:-3s;--dx:-6px;--dy:-8px">✧</span>
+    <span class="star" style="--x:98%;--y:94%;--size:13px;--tone:#d4a744;--duration:9s;--delay:-6s;--dx:-8px;--dy:-7px">✦</span>
+    <span class="star" style="--x:2%;--y:27%;--size:12px;--tone:#d991a2;--duration:10s;--delay:-2s;--dx:8px;--dy:-7px">✧</span>
+  </div>
   <main>
     <nav id="siteNav" hidden><a href="/">共享账户首页</a><span>NovelAI 共享</span></nav>
     <section id="login">
-      <h1>登录你的账户</h1>
       <div id="discordLogin" hidden>
-        <button id="discordLoginButton" type="button">使用 Discord 授权登录</button>
+        <button id="discordLoginButton" class="discord-control" type="button" aria-label="使用 Discord 授权登录"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="currentColor" d="M19.73 5.1A18.7 18.7 0 0 0 15.1 3.67l-.57 1.16a17.3 17.3 0 0 0-5.06 0L8.9 3.67A18.8 18.8 0 0 0 4.27 5.1C1.34 9.42.55 13.63.95 17.78a18.7 18.7 0 0 0 5.68 2.88l1.22-1.98a12.1 12.1 0 0 1-1.92-.92l.47-.36c3.7 1.72 7.72 1.72 11.37 0l.48.36c-.62.36-1.27.67-1.93.92l1.22 1.98a18.6 18.6 0 0 0 5.68-2.88c.47-4.81-.8-8.98-3.49-12.68ZM8.76 14.9c-1.1 0-2-.99-2-2.2s.88-2.2 2-2.2c1.12 0 2.02 1 2 2.2 0 1.21-.88 2.2-2 2.2Zm6.48 0c-1.1 0-2-.99-2-2.2s.88-2.2 2-2.2 2.02 1 2 2.2c0 1.21-.88 2.2-2 2.2Z"/></svg></button>
       </div>
     </section>
     <section id="account" hidden>
@@ -31,7 +69,6 @@
         <div class="api-key-actions"><button id="copyUrl" class="secondary" type="button">复制 URL</button><button id="copyKey" class="secondary" type="button">复制 Key</button></div>
       </div>
       <h2>最近 30 条调用</h2><div class="tablewrap"><table><thead><tr><th>时间</th><th>模型</th><th>状态</th><th>额度记录</th></tr></thead><tbody id="jobs"></tbody></table></div>
-      <p class="muted">管理员管理账户、Discord 绑定、分组和额度分配。成员共享 Opus 并发容量，最多 4 个任务；系统会错峰处理请求，并在官方限流时自动退避。</p>
     </section>
     <p id="message" role="status" hidden></p>
   </main>

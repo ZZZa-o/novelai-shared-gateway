@@ -1,4 +1,4 @@
-import { startSharedStatus, stopSharedStatus, setSharedPurchasedAnlasVisible } from '/shared-status.js?v=purchased-anlas-display-1';
+import { startSharedStatus, stopSharedStatus } from '/shared-status.js?v=pink-yellow-ui-1';
 const $ = id => document.getElementById(id);
 const stateNames = { pending_opus:'Opus 接入待确认', inactive_opus:'订阅状态待更新', stale:'官方余额待刷新', unknown_balance:'官方余额待同步', ambiguous_opus:'等待选择共享上游', active:'额度已同步' };
 const cacheBust = () => `?v=${Date.now()}-${Math.random().toString(36).slice(2)}`;
@@ -7,12 +7,13 @@ function showMessage(text=''){const message=$('message');message.textContent=tex
 function clearAccountView(){
   stopAccountAutoRefresh();
   stopSharedStatus();
+  document.body?.classList?.add('login-view');
   showMessage('');
   $('siteNav').hidden=true;
   $('login').hidden=false; $('account').hidden=true;
   $('welcome').textContent='我的额度'; $('group').textContent=''; $('status').textContent='';
   $('v5').textContent='—'; $('v5bar').value=0; $('recovery').textContent='';
-  $('fixed').textContent='—'; $('purchased').textContent=''; $('purchasedHeld').textContent=''; $('purchasedCard').hidden=false; setSharedPurchasedAnlasVisible(true);
+  $('fixed').textContent='—'; $('purchased').textContent=''; $('purchasedHeld').textContent=''; $('purchasedCard').hidden=false;
   $('jobs').replaceChildren(); $('apiBaseUrl').value=''; $('apiKey').value=''; $('keyPanel').hidden=true; $('showKey').textContent='查看'; $('showKey').setAttribute('aria-expanded','false');
 }
 async function api(path, body) {
@@ -28,15 +29,16 @@ async function load({startStream=true}={}) {
   let displaySettings={showPurchasedAnlas:true};
   try { displaySettings=await api('display-settings'); } catch {}
   const showPurchasedAnlas=displaySettings.showPurchasedAnlas!==false;
-  $('purchasedCard').hidden=!showPurchasedAnlas; setSharedPurchasedAnlasVisible(showPurchasedAnlas);
+  $('purchasedCard').hidden=!showPurchasedAnlas;
   const q=data.quota; if(startStream)startSharedStatus();
+  document.body?.classList?.remove('login-view');
   $('siteNav').hidden=false;
   $('login').hidden=true; $('account').hidden=false; $('welcome').textContent=data.username+' · 我的额度';
   $('group').textContent=q?.member ? `${q.groupName} · ${q.groupSize} 人 · 个人份额 ${number(q.share*100)}%` : '请联系管理员为你安排分组。';
-  $('status').textContent=(stateNames[q?.status] || '等待分配额度') + (q?.autoAnlasFallback ? ' · V5 用尽后按公式扣减本站个人 Anlas 账本；上游另行结算公共 V5 或官方 Anlas，以官方对账为准。' : '');
+  $('status').textContent=(stateNames[q?.status] || '等待分配额度') + (q?.autoAnlasFallback ? ' · V5 用尽后按规则使用个人 Anlas 账本。' : '');
   $('v5').textContent=`${number(q?.v5Available)} / ${number(q?.v5Capacity)}%`;
   $('v5bar').max=q?.v5Capacity || 1; $('v5bar').value=q?.v5Available || 0;
-  const refill = q?.v5RefillLimited ? '恢复时间以共享状态中的官方同步信息为准' : q?.v5FullRefillSeconds === 0 ? '个人额度已达上限' : q?.v5RefillPerDay > 0 ? `当前每天约恢复 ${number(q.v5RefillPerDay)} 个百分点，约 ${number(q.v5FullRefillSeconds / 3600)} 小时补满（随成员使用变化）` : '官方数据同步后显示恢复速度';
+  const refill = q?.v5RefillLimited ? '恢复节奏会随额度同步状态更新' : q?.v5FullRefillSeconds === 0 ? '个人额度已达上限' : q?.v5RefillPerDay > 0 ? `当前每天约恢复 ${number(q.v5RefillPerDay)} 个百分点，约 ${number(q.v5FullRefillSeconds / 3600)} 小时补满（随成员使用变化）` : '额度同步后显示恢复速度';
   $('recovery').textContent=`预留 ${number(q?.v5Reserved)}% · ${refill}`;
   $('fixed').textContent=number(q?.anlasFixedAvailable);
   $('fixedHeld').textContent=`预留 ${number(q?.anlasFixedReserved)}`;
