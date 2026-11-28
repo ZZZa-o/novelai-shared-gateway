@@ -82,6 +82,10 @@ export async function handleMemberRoutes(req, res, url, deps) {
   if (!oauthCallback) sameOrigin(req);
   const { store } = deps;
   const env = deps.env || process.env;
+  if (url.pathname === '/api/member/display-settings' && req.method === 'GET') {
+    const showPurchasedAnlas = await store.update(db => db.settings.uiPreferences?.showPurchasedAnlas !== false, { persist: false });
+    reply(res, 200, { showPurchasedAnlas }); return true;
+  }
   if (url.pathname === '/api/member/auth-mode' && req.method === 'GET') {
     const settings = discordOAuthSettings(env);
     reply(res, 200, { mode: settings.mode, discordAvailable: settings.ready }); return true;
@@ -163,6 +167,13 @@ export async function handleMemberRoutes(req, res, url, deps) {
     }
     if (req.method !== 'POST') error(405, '请从管理页面提交此操作。');
     const body = await json(req);
+    if (body.action === 'display-purchased-anlas') {
+      if (typeof body.showPurchasedAnlas !== 'boolean') error(400, '请提供有效的显示状态。');
+      await store.update(db => {
+        db.settings.uiPreferences = { ...(db.settings.uiPreferences || {}), showPurchasedAnlas: body.showPurchasedAnlas };
+      }, { collections: ['settings'], immediate: true });
+      reply(res, 200, { showPurchasedAnlas: body.showPurchasedAnlas }); return true;
+    }
     if (['transfer-quota','preview-delete-member','delete-member'].includes(body.action)) {
       const preview=body.action==='preview-delete-member';
       const result=await store.update(db=>manageFairMember(db,body),preview?{persist:false}:{collections:['users','settings'],immediate:true});

@@ -7,11 +7,12 @@ const adminSource = fs.readFileSync(new URL('./admin/members.js', import.meta.ur
 const accountSource = fs.readFileSync(new URL('./account.js', import.meta.url), 'utf8').replace(/^import .*\n/, '');
 
 class Element {
-  constructor(id = '') { this.id = id; this.hidden = false; this.value = ''; this.textContent = ''; this.checked = false; this.disabled = false; this.onclick = null; this.onsubmit = null; this.oninput = null; this.onchange = null; this.dataset = {}; this.classList = { toggle() {} }; }
+  constructor(id = '') { this.id = id; this.hidden = false; this.value = ''; this.textContent = ''; this.checked = false; this.disabled = false; this.onclick = null; this.onsubmit = null; this.oninput = null; this.onchange = null; this.dataset = {}; this.style = {}; this.classList = { toggle() {} }; }
   append(...children) { this.children = [...(this.children || []), ...children]; }
   replaceChildren(...children) { this.children = children; }
   setAttribute() {}
   addEventListener() {}
+  after() {}
   close() { this.open = false; }
   showModal() { this.open = true; }
   matches() { return false; }
@@ -19,16 +20,19 @@ class Element {
 
 function makeDocument(ids) {
   const elements = new Map(ids.map(id => [id, new Element(id)]));
+  const listeners = new Map();
   const document = {
+    hidden: false,
+    addEventListener(type, callback) { listeners.set(type, callback); },
     getElementById(id) { if (!elements.has(id)) elements.set(id, new Element(id)); return elements.get(id); },
     createElement(tag) { return new Element(tag); },
     querySelector() { return null; },
     querySelectorAll() { return []; },
   };
-  return { document, elements };
+  return { document, elements, listeners };
 }
 
-const adminIds = ['adminToken','deliveryText','displayName','discordUserId','upstreamPst','dashboard','topActions','connect','message','emergencyKeyRow','emergencySubmit','discordLoginButton','autoFallback','filterGroup','search','members','memberCount','newMember','refresh','disconnect','allocationMode','redistribute','balancePreserveWarning','directAllocation','advancedAllocation','directRows','assignments','groupCards','shareTotal','draftHint','settingsPanel','membersPanel','groupsPanel','upstreamStatus','upstreamQuota','upstreamUpdated','refreshUpstream','toggleUpstream','saveUpstreamPst','memberForm','editingId','createGroupLabel','createModelAccessLabel','createModelAccess','createGroup','memberDialogTitle','saveMember','credentialHint','deliveryDialog','memberDialog','copyDelivery','resetDraft','previewGroups','confirmGroups','previewDialog','previewRows','previewDescription','confirmAction','confirmDialog','transferForm','transferFrom','transferTo','transferResource','transferAmount','transferHint','deleteRecipient','deleteShareRows','deleteSharePreview','deleteConfirmName','deleteConfirmSection','confirmDelete','deleteSummary','deleteDialog','deleteName','deleteUserId','upstreamCredentials','overviewStatus','overviewDate','overviewV5','overviewBar','overviewRecovery','overviewAnlas','overviewPurchased','overviewQueue','overviewMembers','connectedHint'];
+const adminIds = ['adminToken','deliveryText','displayName','discordUserId','upstreamPst','dashboard','topActions','connect','message','emergencyKeyRow','emergencySubmit','discordLoginButton','autoFallback','filterGroup','search','members','memberCount','newMember','refresh','disconnect','allocationMode','redistribute','balancePreserveWarning','directAllocation','advancedAllocation','directRows','assignments','groupCards','shareTotal','draftHint','settingsPanel','membersPanel','groupsPanel','upstreamStatus','upstreamQuota','upstreamUpdated','refreshUpstream','toggleUpstream','saveUpstreamPst','memberForm','editingId','createGroupLabel','createModelAccessLabel','createModelAccess','createGroup','memberDialogTitle','saveMember','credentialHint','deliveryDialog','memberDialog','copyDelivery','resetDraft','previewGroups','confirmGroups','previewDialog','previewRows','previewDescription','confirmAction','confirmDialog','transferForm','transferFrom','transferTo','transferResource','transferAmount','transferHint','deleteRecipient','deleteShareRows','deleteSharePreview','deleteConfirmName','deleteConfirmSection','confirmDelete','deleteSummary','deleteDialog','deleteName','deleteUserId','upstreamCredentials','overviewStatus','overviewDate','overviewV5','overviewBar','overviewRecovery','overviewAnlas','overviewPurchased','overviewQueue','overviewMembers','connectedHint','memberPurchasedHeader','previewPurchasedHeader','purchasedTransferOption','hidePurchasedAnlas','savePurchasedAnlasVisibility'];
 
 function adminContext(fetchImpl, hostname = 'discord.test') {
   const { document, elements } = makeDocument(adminIds);
@@ -94,14 +98,14 @@ test('后台退出失败不清除会话，成功退出后保留再次登录入�
 });
 
 test('成员页退出失败保留账户视图，成功后显示再次登录提示', async () => {
-  const { document, elements } = makeDocument(['login','account','welcome','group','status','v5','v5bar','recovery','fixed','purchased','fixedHeld','purchasedHeld','jobs','apiBaseUrl','apiKey','keyPanel','message','siteNav','discordLogin','discordLoginButton','refresh','logout','showKey','hideKey','copyKey']);
+  const { document, elements } = makeDocument(['login','account','welcome','group','status','v5','v5bar','recovery','fixed','purchased','fixedHeld','purchasedHeld','purchasedCard','jobs','apiBaseUrl','apiKey','keyPanel','message','siteNav','discordLogin','discordLoginButton','logout','showKey','hideKey','copyKey']);
   let logoutOk = false;
-  const context = { document, location: { pathname: '/account.html', search: '' }, startSharedStatus() {}, stopSharedStatus() {}, fetch: async (url, options = {}) => {
+  const context = { document, location: { pathname: '/account.html', search: '' }, startSharedStatus() {}, stopSharedStatus() {}, setSharedPurchasedAnlasVisible() {}, fetch: async (url, options = {}) => {
     if (url.startsWith('/api/member/me')) return response({ username: 'u', quota: {}, jobs: [] });
     if (url.startsWith('/api/member/auth-mode')) return response({ mode: 'discord', discordAvailable: true });
     if (url === '/api/member/logout') return logoutOk ? response({ ok: true }) : response({ error: 'denied' }, false, 403);
     return response({});
-  }, URLSearchParams, Date, Math, Number, String, Boolean, JSON, console, setInterval() {}, window: { addEventListener() {} } };
+  }, URLSearchParams, Date, Math, Number, String, Boolean, JSON, console, setInterval() { return 1; }, clearInterval() {}, window: { addEventListener() {} } };
   vm.runInNewContext(accountSource, context, { filename: 'account.js' });
   await new Promise(resolve => setTimeout(resolve, 0));
   await elements.get('logout').onclick({ preventDefault() {} });
@@ -127,4 +131,137 @@ test('后台页面声明 Discord 登录入口且紧急 Key 控件默认隐藏', 
   assert.match(adminHtml, /id="emergencyKeyRow" hidden/);
   assert.match(adminHtml, /id="emergencySubmit" type="submit" hidden/);
   assert.doesNotMatch(adminHtml, /使用紧急 Key 进入<\/button>/);
+});
+
+
+test('管理员可全局隐藏并恢复购买 Anlas 界面，默认保持显示', async () => {
+  let showPurchasedAnlas = true, summaryLoaded = false;
+  const writes = [];
+  const user = { id: 'member-1', displayName: '成员一', enabled: true, quota: { member: true, boundAccountId: 'shared-1', share: .5, v5Available: 50, v5Capacity: 100, anlasFixedAvailable: 100, anlasPurchasedAvailable: 23 } };
+  const recipient = { id: 'member-2', displayName: '成员二', enabled: true, quota: { member: true, share: .5, v5Available: 0, v5Capacity: 100, anlasFixedAvailable: 0, anlasPurchasedAvailable: 0 } };
+  const ctx = adminContext(async (url, options = {}) => {
+    if (url.startsWith('/api/admin/session')) return response({ authenticated: true, csrfToken: 'csrf-display' });
+    if (url.startsWith('/api/admin/member-management?')) return response({ users: [structuredClone(user), structuredClone(recipient)], groups: [{ id: 'group-1', name: '共享组', members: ['member-1','member-2'], share: 1, memberWeights: { 'member-1': 1, 'member-2': 1 } }], shared: { anlasPurchased: 23 }, discordOAuthMode: 'discord', configVersion: 1 });
+    if (url.startsWith('/api/member/display-settings')) return response({ showPurchasedAnlas });
+    if (url.startsWith('/api/admin/summary?')) { summaryLoaded = true; return response({ accounts: [{ id: 'shared-1', enabled: true, quotaTier: 3, inFlight: 0, quotaFixed: 100, quotaPurchased: 23, v5UsagePercent: 50 }], settings: {} }); }
+    if (url === '/api/admin/member-management') {
+      const body = JSON.parse(options.body);
+      writes.push(body);
+      if (body.action === 'display-purchased-anlas') { showPurchasedAnlas = body.showPurchasedAnlas; return response({ showPurchasedAnlas }); }
+      if (body.action === 'preview-groups') return response({ configVersion: 1, users: [{ id: user.id, quota: { share: .5, v5Available: 50, v5Capacity: 100, anlasFixedAvailable: 100, anlasPurchasedAvailable: 23 } }, { id: recipient.id, quota: { share: .5, v5Available: 0, v5Capacity: 100, anlasFixedAvailable: 0, anlasPurchasedAvailable: 0 } }] });
+      if (body.action === 'preview-delete-member') return response({ configVersion: 1, transferred: { v5: 50, anlasFixed: 100, anlasPurchased: 23 }, groups: [], shareChanges: [] });
+      return response({ showPurchasedAnlas });
+    }
+    return response({});
+  });
+  await new Promise(resolve => setTimeout(resolve, 20));
+  assert.equal(summaryLoaded, true, '后台应完成初始加载');
+  assert.equal(ctx.elements.get('hidePurchasedAnlas').checked, false, '缺省应可见');
+  assert.equal(ctx.elements.get('memberPurchasedHeader').hidden, false);
+  assert.equal(ctx.elements.get('overviewPurchased').hidden, false);
+  assert.equal(ctx.elements.get('members').children[0].children[4].hidden, false);
+  assert.match(ctx.elements.get('upstreamQuota').textContent, /购买 23/);
+
+  ctx.elements.get('hidePurchasedAnlas').checked = true;
+  const saveButton = ctx.elements.get('savePurchasedAnlasVisibility');
+  await saveButton.onclick({ preventDefault() {}, currentTarget: saveButton });
+  assert.deepEqual(writes.at(-1), { action: 'display-purchased-anlas', showPurchasedAnlas: false });
+  assert.equal(ctx.elements.get('overviewPurchased').hidden, true);
+  assert.equal(ctx.elements.get('memberPurchasedHeader').hidden, true);
+  assert.equal(ctx.elements.get('members').children[0].children[4].hidden, true);
+  assert.equal(ctx.elements.get('purchasedTransferOption').hidden, true);
+  assert.equal(ctx.elements.get('purchasedTransferOption').disabled, true);
+  assert.doesNotMatch(ctx.elements.get('upstreamQuota').textContent, /购买/);
+  const deleteButton = ctx.elements.get('members').children[0].children[5].children[0].children[3];
+  await deleteButton.onclick({ preventDefault() {}, currentTarget: deleteButton });
+  ctx.elements.get('deleteRecipient').value = recipient.id;
+  const deletePreviewButton = ctx.elements.get('previewDelete');
+  await deletePreviewButton.onclick({ preventDefault() {}, currentTarget: deletePreviewButton });
+  assert.doesNotMatch(ctx.elements.get('deleteSummary').textContent, /购买 Anlas/);
+  assert.doesNotMatch(ctx.elements.get('deleteSummary').textContent, /23/);
+  ctx.elements.get('deleteDialog').close();
+  const previewButton = ctx.elements.get('previewGroups');
+  await previewButton.onclick({ preventDefault() {}, currentTarget: previewButton });
+  assert.equal(ctx.elements.get('previewPurchasedHeader').hidden, true);
+  assert.equal(ctx.elements.get('previewRows').children[0].children.length, 4);
+  ctx.elements.get('previewDialog').close();
+
+  ctx.elements.get('hidePurchasedAnlas').checked = false;
+  await saveButton.onclick({ preventDefault() {}, currentTarget: saveButton });
+  assert.equal(writes.at(-1).showPurchasedAnlas, true);
+  assert.equal(ctx.elements.get('overviewPurchased').hidden, false);
+  assert.equal(ctx.elements.get('memberPurchasedHeader').hidden, false);
+  assert.equal(ctx.elements.get('members').children[0].children[4].hidden, false);
+  assert.equal(ctx.elements.get('purchasedTransferOption').disabled, false);
+  assert.match(ctx.elements.get('upstreamQuota').textContent, /购买 23/);
+  await previewButton.onclick({ preventDefault() {}, currentTarget: previewButton });
+  assert.equal(ctx.elements.get('previewPurchasedHeader').hidden, false);
+  assert.equal(ctx.elements.get('previewRows').children[0].children.length, 5);
+});
+
+test('成员额度与最近调用在可见且登录时自动更新，隐藏时停止，恢复可见后立即更新', async () => {
+  const ids = ['login','account','welcome','group','status','v5','v5bar','recovery','fixed','purchased','fixedHeld','purchasedHeld','purchasedCard','jobs','apiBaseUrl','apiKey','keyPanel','message','siteNav','discordLogin','discordLoginButton','logout','showKey','hideKey','copyKey'];
+  const { document, elements, listeners } = makeDocument(ids);
+  let meReads = 0, displayReads = 0, intervalCallback, intervalMs, nextTimer = 1;
+  const cleared = [], windowListeners = new Map(), visibilityCalls = [];
+  const context = {
+    document,
+    location: { pathname: '/account.html', search: '' },
+    startSharedStatus() {}, stopSharedStatus() {}, setSharedPurchasedAnlasVisible(visible) { visibilityCalls.push(visible); },
+    fetch: async url => {
+      if (url.startsWith('/api/member/me')) { meReads++; return response({ username: 'u', quota: { anlasPurchasedAvailable: 9 }, jobs: [] }); }
+      if (url.startsWith('/api/member/display-settings')) { displayReads++; return response({ showPurchasedAnlas: false }); }
+      if (url.startsWith('/api/member/auth-mode')) return response({ mode: 'discord', discordAvailable: true });
+      return response({});
+    },
+    URLSearchParams, Date, Math, Number, String, Boolean, JSON, console,
+    setInterval(callback, ms) { intervalCallback = callback; intervalMs = ms; return nextTimer++; },
+    clearInterval(id) { cleared.push(id); },
+    window: { addEventListener(type, callback) { windowListeners.set(type, callback); } },
+  };
+  vm.runInNewContext(accountSource, context, { filename: 'account.js' });
+  await new Promise(resolve => setTimeout(resolve, 0));
+  assert.equal(meReads, 1);
+  assert.equal(displayReads, 1);
+  assert.equal(elements.get('purchasedCard').hidden, true);
+  assert.equal(visibilityCalls.at(-1), false);
+  assert.equal(intervalMs, 30000);
+  await intervalCallback();
+  assert.equal(meReads, 2, '自动刷新应重新读取个人账本与调用记录');
+  assert.equal(displayReads, 2);
+
+  document.hidden = true;
+  listeners.get('visibilitychange')();
+  assert.ok(cleared.length >= 1, '页面隐藏时应停止定时器');
+  const beforeVisible = meReads;
+  document.hidden = false;
+  listeners.get('visibilitychange')();
+  await new Promise(resolve => setTimeout(resolve, 0));
+  assert.equal(meReads, beforeVisible + 1, '页面恢复可见时应立即刷新');
+  assert.equal(displayReads, meReads);
+  windowListeners.get('pagehide')();
+  assert.ok(cleared.length >= 2, '离开页面时应清理定时器');
+});
+
+test('成员页不再显示或绑定仅用于重新读取个人额度的按钮', () => {
+  assert.doesNotMatch(accountHtml, /id="refresh"|刷新额度/);
+  assert.match(accountSource, /setInterval\(async\(\)=>[\s\S]*?30000\)/);
+});
+
+test('共享状态卡片隐藏购买 Anlas 后可立即按最近状态恢复显示', () => {
+  const source = fs.readFileSync(new URL('./shared-status.js', import.meta.url), 'utf8')
+    .replace(/export function /g, 'function ')
+    + '\nglobalThis.__renderShared = render; globalThis.__setPurchasedVisible = setSharedPurchasedAnlasVisible;';
+  const { document, elements } = makeDocument(['status']);
+  const context = { document, Date, Number, Math, JSON, window: { addEventListener() {} } };
+  vm.runInNewContext(source, context, { filename: 'shared-status.js' });
+  context.__renderShared({ status: 'active', subscriptionActive: true, expiresAt: '2026-11-29T00:00:00.000Z', running: 0, concurrencyLimit: 4, queued: 0, v5Percent: 50, anlasFixed: 100, anlasPurchased: 23, officialCheckedAt: '2026-11-28T00:00:00.000Z' });
+  context.__setPurchasedVisible(false);
+  assert.equal(elements.get('sharedPurchased').hidden, true);
+  assert.equal(elements.get('sharedPurchased').textContent, '');
+  assert.equal(elements.get('sharedPurchasedNote').hidden, true);
+  context.__setPurchasedVisible(true);
+  assert.equal(elements.get('sharedPurchased').hidden, false);
+  assert.equal(elements.get('sharedPurchased').textContent, '购买 Anlas：23');
+  assert.equal(elements.get('sharedPurchasedNote').hidden, false);
 });

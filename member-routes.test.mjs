@@ -64,6 +64,7 @@ test('Discord-only 成员会话、只读隔离、管理员权限、CSRF 与事�
   r = await call('/api/member/me?userId=b', { cookie });
   const mine = await r.json();
   assert.equal(mine.username, 'test-member-a'); assert.equal(mine.quota.share, .25);
+  assert.equal(Object.hasOwn(mine, 'showPurchasedAnlas'), false);
   assert.ok(!JSON.stringify(mine).includes('NAI-')); assert.ok(!JSON.stringify(mine).includes('memberAuth'));
   r = await call('/api/member/key?userId=b', { cookie }); assert.equal((await r.json()).apiKey, 'NAI-a');
   r = await call('/api/member/shared-status', { cookie });
@@ -90,6 +91,17 @@ test('Discord-only 成员会话、只读隔离、管理员权限、CSRF 与事�
   assert.equal(r.status, 200); assert.equal(db.settings.fairQuota.autoAnlasFallback, true);
   r = await call('/api/member/me', { cookie }); assert.equal((await r.json()).quota.autoAnlasFallback, true);
   const manage = body => call('/api/admin/member-management', { body, headers: { 'x-admin-token': 'test-admin' } });
+  r = await call('/api/member/me', { cookie }); const quotaBeforeDisplaySetting = structuredClone((await r.json()).quota);
+  r = await call('/api/member/display-settings'); assert.equal(r.status, 200); assert.deepEqual(await r.json(), { showPurchasedAnlas: true });
+  r = await call('/api/admin/member-management', { body: { action: 'display-purchased-anlas', showPurchasedAnlas: false }, cookie }); assert.equal(r.status, 403);
+  r = await manage({ action: 'display-purchased-anlas', showPurchasedAnlas: 'false' }); assert.equal(r.status, 400);
+  r = await manage({ action: 'display-purchased-anlas', showPurchasedAnlas: false });
+  assert.equal(r.status, 200); assert.deepEqual(await r.json(), { showPurchasedAnlas: false });
+  assert.equal(db.settings.uiPreferences.showPurchasedAnlas, false);
+  r = await call('/api/member/display-settings', { cookie }); assert.deepEqual(await r.json(), { showPurchasedAnlas: false });
+  r = await call('/api/member/me', { cookie }); assert.deepEqual((await r.json()).quota, quotaBeforeDisplaySetting);
+  r = await manage({ action: 'display-purchased-anlas', showPurchasedAnlas: true }); assert.equal(r.status, 200);
+  assert.equal(db.settings.uiPreferences.showPurchasedAnlas, true);
   r = await manage({ action: 'credentials', username: 'legacy-member', password: 'synthetic-password' });
   assert.equal(r.status, 403); assert.ok(db.users.every(user => !user.memberAuth));
 

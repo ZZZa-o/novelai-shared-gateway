@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>我的额度 · NovelAI 共享</title>
   <link rel="stylesheet" href="/members.css?v=admin-discord-3">
-  <script type="module" src="/account.js?v=login-minimal-1"></script>
+  <script type="module" src="/account.js?v=purchased-anlas-display-1"></script>
 </head>
 <body>
   <main>
@@ -22,9 +22,9 @@
       <div class="cards">
         <article><h2>V5 恢复额度</h2><strong id="v5">—</strong><progress id="v5bar" max="100" value="0"></progress><p id="recovery"></p><small>单次消耗按估算值计算。系统优先为未满额成员恢复额度，每位成员最多恢复至个人上限；额度释放后继续参与恢复分配。</small></article>
         <article><h2>订阅 Anlas</h2><strong id="fixed">—</strong><p id="fixedHeld"></p></article>
-        <article><h2>购买 Anlas</h2><strong id="purchased">—</strong><p id="purchasedHeld"></p><small>经明确授权并完成对账后，可在官方订阅余额用尽时使用购买 Anlas。</small></article>
+        <article id="purchasedCard"><h2>购买 Anlas</h2><strong id="purchased">—</strong><p id="purchasedHeld"></p><small>经明确授权并完成对账后，可在官方订阅余额用尽时使用购买 Anlas。</small></article>
       </div>
-      <div class="actions"><button id="refresh" class="secondary">刷新额度</button><button id="showKey" class="secondary">查看我的 API Key</button></div>
+      <div class="actions"><button id="showKey" class="secondary">查看我的 API Key</button></div>
       <div id="keyPanel" hidden><label>Base URL<input id="apiBaseUrl" readonly></label><label>我的 API Key<input id="apiKey" readonly type="password"></label><button id="copyKey" class="secondary">复制 Key</button><button id="hideKey" class="secondary">隐藏</button></div>
       <h2>最近 30 条调用</h2><div class="tablewrap"><table><thead><tr><th>时间</th><th>模型</th><th>状态</th><th>额度记录</th></tr></thead><tbody id="jobs"></tbody></table></div>
       <p class="muted">管理员管理账户、Discord 绑定、分组和额度分配。成员共享 Opus 并发容量，最多 4 个任务；系统会错峰处理请求，并在官方限流时自动退避。</p>
