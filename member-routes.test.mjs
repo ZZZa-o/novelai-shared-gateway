@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import http from 'node:http';
 import { handleMemberRoutes } from './server/member-routes.js';
 import { createMemberSession } from './server/member-auth.js';
-import { configureFairQuota } from './server/fair-quota.js';
+import { configureFairQuota, quoteFairRequest } from './server/fair-quota.js';
 
 const discordIds = [
   '111111111111111111', '222222222222222222', '333333333333333333',
@@ -64,6 +64,7 @@ test('Discord-only 成员会话、只读隔离、管理员权限、CSRF 与事�
   r = await call('/api/member/me?userId=b', { cookie });
   const mine = await r.json();
   assert.equal(mine.username, 'test-member-a'); assert.equal(mine.quota.share, .25);
+  assert.deepEqual(mine.imageEstimate, { v5PerImage: quoteFairRequest({ model: 'nai-diffusion-5-full', width: 1024, height: 1024, steps: 23 }).amount, width: 1024, height: 1024, steps: 23 });
   assert.equal(Object.hasOwn(mine, 'showPurchasedAnlas'), false);
   assert.ok(!JSON.stringify(mine).includes('NAI-')); assert.ok(!JSON.stringify(mine).includes('memberAuth'));
   r = await call('/api/member/key?userId=b', { cookie }); assert.equal((await r.json()).apiKey, 'NAI-a');
@@ -99,7 +100,8 @@ test('Discord-only 成员会话、只读隔离、管理员权限、CSRF 与事�
   assert.equal(r.status, 200); assert.deepEqual(await r.json(), { showPurchasedAnlas: false });
   assert.equal(db.settings.uiPreferences.showPurchasedAnlas, false);
   r = await call('/api/member/display-settings', { cookie }); assert.deepEqual(await r.json(), { showPurchasedAnlas: false });
-  r = await call('/api/member/me', { cookie }); assert.deepEqual((await r.json()).quota, quotaBeforeDisplaySetting);
+  r = await call('/api/member/me', { cookie }); const hiddenMe = await r.json();
+  assert.deepEqual(hiddenMe.quota, quotaBeforeDisplaySetting); assert.deepEqual(hiddenMe.imageEstimate, mine.imageEstimate);
   r = await manage({ action: 'display-purchased-anlas', showPurchasedAnlas: true }); assert.equal(r.status, 200);
   assert.equal(db.settings.uiPreferences.showPurchasedAnlas, true);
   r = await manage({ action: 'credentials', username: 'legacy-member', password: 'synthetic-password' });

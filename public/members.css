@@ -53,7 +53,8 @@ h3 { color: #635464; }
 p { color: #817783; }
 small, .muted { color: var(--muted); }
 section { padding: 14px 0; }
-.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px; margin: 22px 0; }
+.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); grid-auto-rows: auto; align-items: stretch; gap: 14px; margin: 22px 0; }
+.cards > article { width: 100%; min-width: 0; }
 article, .subscription-card {
   position: relative;
   overflow: hidden;
@@ -68,6 +69,14 @@ article h2 { margin: 0 0 8px; color: #817783; font-size: 14px; }
 strong { color: #514351; font-size: 27px; font-weight: 700; font-variant-numeric: tabular-nums; }
 article p { margin: 7px 0 0; font-size: 12px; }
 article small { display: block; margin-top: 10px; font-size: 11px; line-height: 1.65; }
+article.quota-card { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: auto auto auto; align-content: start; width: 100%; max-width: none; min-width: 0; padding: 16px; }
+article.quota-card h2 { grid-column: 1 / -1; grid-row: 1; margin-bottom: 2px; }
+article.quota-card strong { grid-column: 1; grid-row: 2; line-height: 1.2; }
+article.quota-card progress { grid-column: 1 / -1; grid-row: 3; margin: 2px 0 0; }
+article.quota-card small.image-estimate-total { grid-column: 2; grid-row: 2; align-self: center; justify-self: end; margin: 0 0 0 12px; padding: 0; color: #756674; font-size: 12px; line-height: 1.45; text-align: right; }
+#account .cards > article:not(.quota-card) { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+#account .cards > article:not(.quota-card) h2 { margin: 0; }
+#account .cards > article:not(.quota-card) strong { display: block; margin-left: auto; text-align: right; }
 progress { display: block; width: 100%; height: 7px; margin: 11px 0 7px; border: 0; border-radius: 99px; overflow: hidden; accent-color: #e7a4bc; }
 progress::-webkit-progress-bar { background: #f2e9eb; border-radius: 99px; }
 progress::-webkit-progress-value { background: linear-gradient(90deg, #e7a4bc, #f2d982); border-radius: 99px; }
@@ -102,8 +111,8 @@ tbody tr:last-child td { border-bottom: 0; }
 .subscription-heading h2 { margin: 0; }
 .subscription-status { display: inline-flex; align-items: center; padding: 4px 10px; border-radius: 999px; color: #8a743e; background: #fff5d7; font-size: 12px; font-weight: 700; }
 .subscription-status.is-active { color: #7a6a39; background: #fff1c8; }
-.subscription-detail { margin: 8px 0 2px; color: #6f626d; font-size: 13px; }
-#sharedConnection { margin: 4px 0 0; font-size: 11px; }
+.subscription-detail { width: fit-content; max-width: 100%; margin: 8px 0 2px auto; color: #6f626d; font-size: 13px; text-align: right; }
+#sharedConnection { width: fit-content; max-width: 100%; margin: 4px 0 0 auto; font-size: 11px; text-align: right; }
 [hidden] { display: none !important; }
 
 /* Shared pastel dashboard system */
@@ -169,7 +178,7 @@ tbody tr:last-child td { border-bottom: 0; }
 /* Discord-only sign-in */
 body.login-view { min-height: 100vh; min-height: 100svh; overflow: hidden; }
 body.login-view main { display: grid; place-items: center; width: 100%; max-width: none; min-height: 100vh; min-height: 100svh; margin: 0; padding: 0; overflow: hidden; }
-body.login-view #siteNav, body.login-view .admin-header { display: none !important; }
+body.login-view .admin-header { display: none !important; }
 body.login-view #login { display: grid; place-items: center; width: 100%; min-height: 100vh; min-height: 100svh; padding: 0; }
 body.login-view #login h1 { display: none; }
 body.login-view #discordLogin:not([hidden]) { display: grid; place-items: center; }
@@ -196,6 +205,7 @@ body.login-view .starfield { display: block; }
   h1 { font-size: 25px; }
   article { padding: 17px; }
   .cards { gap: 10px; }
+  #account .cards { align-items: start; }
   .api-key-actions button { flex: 0 0 auto; }
   .admin-page main { padding: 22px 14px 42px; }
   .admin-page .admin-header { align-items: flex-start; margin-bottom: 19px; }

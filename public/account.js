@@ -9,11 +9,10 @@ function clearAccountView(){
   stopSharedStatus();
   document.body?.classList?.add('login-view');
   showMessage('');
-  $('siteNav').hidden=true;
   $('login').hidden=false; $('account').hidden=true;
   $('welcome').textContent='我的额度'; $('group').textContent=''; $('status').textContent='';
-  $('v5').textContent='—'; $('v5bar').value=0; $('recovery').textContent='';
-  $('fixed').textContent='—'; $('purchased').textContent=''; $('purchasedHeld').textContent=''; $('purchasedCard').hidden=false;
+  $('v5').textContent='—'; $('v5bar').value=0; $('v5ImageCapacity').textContent='总计约 — 张';
+  $('fixed').textContent='—'; $('purchased').textContent=''; $('purchasedCard').hidden=false;
   $('jobs').replaceChildren(); $('apiBaseUrl').value=''; $('apiKey').value=''; $('keyPanel').hidden=true; $('showKey').textContent='查看'; $('showKey').setAttribute('aria-expanded','false');
 }
 async function api(path, body) {
@@ -24,6 +23,7 @@ async function api(path, body) {
   return data;
 }
 const number = n => Number(n || 0).toLocaleString('zh-CN', {maximumFractionDigits:3});
+const imageCount = (quota, cost) => { if(quota==null||cost==null||quota===''||cost==='')return '—';const amount=Number(quota),unit=Number(cost);return Number.isFinite(amount)&&amount>=0&&Number.isFinite(unit)&&unit>0?Math.floor(amount/unit).toLocaleString('zh-CN'):'—'; };
 async function load({startStream=true}={}) {
   const data = await api('me');
   let displaySettings={showPurchasedAnlas:true};
@@ -32,18 +32,15 @@ async function load({startStream=true}={}) {
   $('purchasedCard').hidden=!showPurchasedAnlas;
   const q=data.quota; if(startStream)startSharedStatus();
   document.body?.classList?.remove('login-view');
-  $('siteNav').hidden=false;
   $('login').hidden=true; $('account').hidden=false; $('welcome').textContent=data.username+' · 我的额度';
   $('group').textContent=q?.member ? `${q.groupName} · ${q.groupSize} 人 · 个人份额 ${number(q.share*100)}%` : '请联系管理员为你安排分组。';
   $('status').textContent=(stateNames[q?.status] || '等待分配额度') + (q?.autoAnlasFallback ? ' · V5 用尽后按规则使用个人 Anlas 账本。' : '');
-  $('v5').textContent=`${number(q?.v5Available)} / ${number(q?.v5Capacity)}%`;
+  const availableImages=imageCount(q?.v5Available,data.imageEstimate?.v5PerImage);
+  $('v5').textContent=availableImages==='—'?'—':`${availableImages} 张`;
   $('v5bar').max=q?.v5Capacity || 1; $('v5bar').value=q?.v5Available || 0;
-  const refill = q?.v5RefillLimited ? '恢复节奏会随额度同步状态更新' : q?.v5FullRefillSeconds === 0 ? '个人额度已达上限' : q?.v5RefillPerDay > 0 ? `当前每天约恢复 ${number(q.v5RefillPerDay)} 个百分点，约 ${number(q.v5FullRefillSeconds / 3600)} 小时补满（随成员使用变化）` : '额度同步后显示恢复速度';
-  $('recovery').textContent=`预留 ${number(q?.v5Reserved)}% · ${refill}`;
+  $('v5ImageCapacity').textContent=`总计约 ${imageCount(q?.v5Capacity,data.imageEstimate?.v5PerImage)} 张`;
   $('fixed').textContent=number(q?.anlasFixedAvailable);
-  $('fixedHeld').textContent=`预留 ${number(q?.anlasFixedReserved)}`;
   $('purchased').textContent=showPurchasedAnlas?number(q?.anlasPurchasedAvailable):'';
-  $('purchasedHeld').textContent=showPurchasedAnlas?`预留 ${number(q?.anlasPurchasedReserved)}`:'';
   $('jobs').replaceChildren();
   const status={done:'成功',failed:'失败',queued:'排队',running:'生成中'}, resource={v5:'V5 百分点',anlas:'Anlas',free:'免费'}, settlement={refunded:'已退款',settled:'已结算',reserved:'预留'};
   for (const j of data.jobs) { const row=document.createElement('tr'); for (const value of [new Date(j.createdAt).toLocaleString(),j.model,status[j.status]||j.status,j.charge ? `${settlement[j.charge.status]||j.charge.status} · ${number(j.charge.amount)} ${j.charge.billingMode==='anlas_fallback'?'Anlas（V5 用尽后按 Anlas 续用）':resource[j.charge.resource]||j.charge.resource}${j.charge.estimated?'（估算）':''}` : '—']) { const cell=document.createElement('td');cell.textContent=value;row.append(cell); } $('jobs').append(row); }

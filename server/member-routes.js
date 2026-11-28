@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import { createMemberSession, authenticateMemberSession, logoutMemberSession } from './member-auth.js';
-import { configureFairGroups, fairQuotaSummary, syncFairQuota, manageFairMember } from './fair-quota.js';
+import { configureFairGroups, fairQuotaSummary, quoteFairRequest, syncFairQuota, manageFairMember } from './fair-quota.js';
 import { sharedAccountStatus } from './shared-status.js';
 import { V45_ONLY_MODEL_ACCESS } from './model-access.js';
 import { allowedDiscordUserIds, consumeDiscordOAuthTransaction, discordAuthorizationUrl, discordOAuthSettings, exchangeDiscordCode, issueDiscordOAuthState } from './discord-oauth.js';
@@ -334,7 +334,9 @@ export async function handleMemberRoutes(req, res, url, deps) {
     reply(res, 200, { apiKey: user.token, modelAccess: user.modelAccess === V45_ONLY_MODEL_ACCESS ? V45_ONLY_MODEL_ACCESS : 'all', baseUrl: base ? (base.endsWith('/v1') ? base : `${base}/v1`) : '' }); return true;
   }
   if (url.pathname === '/api/member/me') {
+    const standardV5Quote = quoteFairRequest({ model: 'nai-diffusion-5-full', width: 1024, height: 1024, steps: 23 });
     const payload = await store.update(db => ({ username: user.note || 'Discord 成员', quota: fairQuotaSummary(db, user),
+      imageEstimate: { v5PerImage: standardV5Quote.resource === 'v5' ? standardV5Quote.amount : null, width: 1024, height: 1024, steps: 23 },
       jobs: db.jobs.filter(j => j.userToken === user.token).slice(0, 30).map(j => ({ id: j.id, createdAt: j.createdAt,
         model: j.request?.model || '', status: j.status, charge: j.fairCharge ? { resource: j.fairCharge.resource, amount: j.fairCharge.amount, status: j.fairCharge.status, estimated: j.fairCharge.estimated,
           billingMode: j.fairCharge.billingMode || null, v5Equivalent: j.fairCharge.v5Equivalent ?? null, upstreamBilling: j.fairCharge.upstreamBilling || null } : null }))

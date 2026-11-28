@@ -2,6 +2,7 @@
 const staticPaths = new Set(['/account.html', '/account.js', '/members.css', '/shared-status.js', '/admin/members.html', '/admin/members.js']);
 const routes = new Map([
   ['/api/health', ['GET', 'HEAD']],
+  ['/api/member/display-settings', ['GET']],
   ['/api/me/quota', ['GET']],
   ['/v1/models', ['GET']],
   ['/user/subscription', ['GET']],

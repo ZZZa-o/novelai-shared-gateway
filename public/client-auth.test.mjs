@@ -102,7 +102,7 @@ test('后台退出失败不清除会话，成功退出后保留再次登录入�
 });
 
 test('成员页退出失败保留账户视图，成功后显示再次登录提示', async () => {
-  const { document, elements } = makeDocument(['login','account','welcome','group','status','v5','v5bar','recovery','fixed','purchased','fixedHeld','purchasedHeld','purchasedCard','jobs','apiBaseUrl','apiKey','keyPanel','message','siteNav','discordLogin','discordLoginButton','logout','showKey','copyUrl','copyKey']);
+  const { document, elements } = makeDocument(['login','account','welcome','group','status','v5','v5bar','recovery','fixed','purchased','purchasedCard','jobs','apiBaseUrl','apiKey','keyPanel','message','discordLogin','discordLoginButton','logout','showKey','copyUrl','copyKey']);
   document.body.classList.add('login-view');
   let logoutOk = false;
   const context = { document, location: { pathname: '/account.html', search: '' }, startSharedStatus() {}, stopSharedStatus() {}, fetch: async (url, options = {}) => {
@@ -130,7 +130,7 @@ test('成员登录页只显示 Discord 图标入口，并使用粉金星空背�
   assert.doesNotMatch(accountHtml, /<h1[^>]*>登录你的账户<\/h1>|>使用 Discord 授权登录<\/button>/);
   assert.equal((accountHtml.match(/class="star"/g) || []).length, 37, '桌面使用 37 颗星，移动端 CSS 均匀减少到 15 颗');
   assert.match(accountHtml, /class="starfield" aria-hidden="true"/);
-  assert.match(accountHtml, /<nav id="siteNav" hidden>/);
+  assert.doesNotMatch(accountHtml, /<nav|共享账户首页|id="siteNav"/);
   assert.match(accountHtml, /<p id="message" role="status" hidden>/);
   assert.doesNotMatch(accountHtml, /loginModeNotice|允许名单内的普通账号首次授权后自动开通/);
 });
@@ -141,7 +141,7 @@ test('成员 API Key 默认折叠，标题与查看同行，复制 URL 与 Key �
   assert.match(accountHtml, /id="copyUrl"[^>]*>复制 URL<\/button><button id="copyKey"[^>]*>复制 Key<\/button>/);
   assert.doesNotMatch(accountHtml, /id="hideKey"/);
 
-  const ids = ['login','account','welcome','group','status','v5','v5bar','recovery','fixed','purchased','fixedHeld','purchasedHeld','purchasedCard','jobs','apiBaseUrl','apiKey','keyPanel','message','siteNav','discordLogin','discordLoginButton','logout','showKey','copyUrl','copyKey'];
+  const ids = ['login','account','welcome','group','status','v5','v5bar','v5ImageCapacity','recovery','fixed','purchased','purchasedCard','jobs','apiBaseUrl','apiKey','keyPanel','message','discordLogin','discordLoginButton','logout','showKey','copyUrl','copyKey'];
   const { document, elements } = makeDocument(ids);
   elements.get('keyPanel').hidden = true;
   const copied = [];
@@ -176,6 +176,60 @@ test('成员 API Key 默认折叠，标题与查看同行，复制 URL 与 Key �
   assert.equal(elements.get('showKey').textContent, '查看');
   assert.equal(elements.get('apiBaseUrl').value, '');
   assert.equal(elements.get('apiKey').value, '', '收起后清空敏感字段');
+});
+
+test('成员 Anlas 卡片不渲染临时预留金额行', () => {
+  assert.doesNotMatch(accountHtml, /id="(?:fixedHeld|purchasedHeld)"/);
+  assert.doesNotMatch(accountSource, /fixedHeld|purchasedHeld|anlasFixedReserved|anlasPurchasedReserved/);
+});
+
+test('PC 三张额度卡等高，手机 Anlas 两卡等高且标题与余额同行', () => {
+  const memberCss = fs.readFileSync(new URL('./members.css', import.meta.url), 'utf8');
+  assert.match(memberCss, /\.cards\s*\{[^}]*align-items:\s*stretch/s);
+  assert.match(memberCss, /#account\s+\.cards\s*\{[^}]*align-items:\s*start/s);
+  assert.match(memberCss, /\.cards\s*>\s*article\s*\{[^}]*width:\s*100%/s);
+  assert.match(memberCss, /article\.quota-card\s*\{[^}]*max-width:\s*none/s);
+  assert.match(memberCss, /#account\s+\.cards\s*>\s*article:not\(\.quota-card\)\s*\{[^}]*display:\s*flex/);
+  assert.match(memberCss, /#account\s+\.cards\s*>\s*article:not\(\.quota-card\)\s+h2\s*\{[^}]*margin:\s*0/);
+  assert.match(memberCss, /#account\s+\.cards\s*>\s*article:not\(\.quota-card\)\s+strong\s*\{[^}]*text-align:\s*right/s);
+  assert.doesNotMatch(memberCss, /^\.cards\s*>\s*article:not\(\.quota-card\)/m);
+  assert.doesNotMatch(accountHtml, /经明确授权并完成对账后/);
+});
+
+test('成员页大号显示当前 V5 可生成张数，小字显示分配总额估算，并保留比例进度条', async () => {
+  const ids = ['login','account','welcome','group','status','v5','v5bar','v5ImageCapacity','recovery','fixed','purchased','purchasedCard','jobs','apiBaseUrl','apiKey','keyPanel','message','discordLogin','discordLoginButton','logout','showKey','copyUrl','copyKey'];
+  const { document, elements } = makeDocument(ids);
+  const context = {
+    document,
+    location: { pathname: '/account.html', search: '' },
+    startSharedStatus() {}, stopSharedStatus() {},
+    fetch: async url => {
+      if (url.startsWith('/api/member/me')) return response({ username: 'u', quota: { member: true, groupName: '组1', groupSize: 1, share: .25, v5Capacity: 25, v5Available: 13.5, v5Reserved: 0, v5FullRefillSeconds: 0 }, imageEstimate: { v5PerImage: 100 / 1730, width: 1024, height: 1024, steps: 23 }, jobs: [] });
+      if (url.startsWith('/api/member/display-settings')) return response({ showPurchasedAnlas: false });
+      if (url.startsWith('/api/member/auth-mode')) return response({ mode: 'discord', discordAvailable: true });
+      return response({});
+    },
+    URLSearchParams, Date, Math, Number, String, Boolean, JSON, console,
+    setInterval() { return 1; }, clearInterval() {}, window: { addEventListener() {} },
+  };
+  vm.runInNewContext(accountSource, context, { filename: 'account.js' });
+  await new Promise(resolve => setTimeout(resolve, 0));
+  assert.equal(elements.get('v5').textContent, '233 张');
+  assert.equal(elements.get('v5ImageCapacity').textContent, '总计约 432 张');
+  assert.equal(elements.get('v5bar').value, 13.5);
+  assert.equal(elements.get('v5bar').max, 25);
+  assert.equal(elements.get('purchasedCard').hidden, true);
+  assert.match(accountHtml, /<article class="quota-card">/);
+  assert.match(accountHtml, /<h2>当前 V5 约可生成<\/h2><strong id="v5">/);
+  assert.match(accountHtml, /<progress id="v5bar"[^>]*aria-label="V5 额度剩余比例"/);
+  assert.match(accountHtml, /<small id="v5ImageCapacity" class="image-estimate-total">总计约 — 张<\/small>/);
+  assert.doesNotMatch(accountHtml, /v5ImageAvailable|image-estimate-line/);
+  assert.doesNotMatch(accountHtml, /class="image-estimates"/);
+  assert.doesNotMatch(accountHtml, /按标准 V5（1024×1024、23 步）估算/);
+  assert.equal(vm.runInNewContext('imageCount(0, 0.1)', context), '0');
+  assert.equal(vm.runInNewContext('imageCount(null, 0.1)', context), '—');
+  assert.equal(vm.runInNewContext('imageCount(5, null)', context), '—');
+  assert.equal(vm.runInNewContext('imageCount(5, 0)', context), '—');
 });
 
 const adminHtml = fs.readFileSync(new URL('./admin/members.html', import.meta.url), 'utf8');
@@ -271,7 +325,7 @@ test('管理员可全局隐藏并恢复购买 Anlas 界面，默认保持显示'
 });
 
 test('成员额度与最近调用在可见且登录时自动更新，隐藏时停止，恢复可见后立即更新', async () => {
-  const ids = ['login','account','welcome','group','status','v5','v5bar','recovery','fixed','purchased','fixedHeld','purchasedHeld','purchasedCard','jobs','apiBaseUrl','apiKey','keyPanel','message','siteNav','discordLogin','discordLoginButton','logout','showKey','copyUrl','copyKey'];
+  const ids = ['login','account','welcome','group','status','v5','v5bar','recovery','fixed','purchased','purchasedCard','jobs','apiBaseUrl','apiKey','keyPanel','message','discordLogin','discordLoginButton','logout','showKey','copyUrl','copyKey'];
   const { document, elements, listeners } = makeDocument(ids);
   let meReads = 0, displayReads = 0, intervalCallback, intervalMs, nextTimer = 1;
   const cleared = [], windowListeners = new Map();

@@ -10,7 +10,7 @@ test('首页只进入共享门户，旧静态资源与未知页面不可访问',
 });
 test('酒馆调用、结果取回、成员及管理依赖保持可用', () => {
   for (const [path, method] of [['/v1/chat/completions', 'POST'], ['/ai/generate-image', 'POST'], ['/v1/ai/generate-image', 'OPTIONS'], ['/generate', 'GET'], ['/api/jobs', 'POST'], ['/api/jobs/job1', 'GET'], ['/api/jobs/job1/content', 'GET'], ['/api/images/img1/content', 'GET'], ['/api/member/shared-events', 'GET'], ['/api/member/login', 'POST'], ['/api/admin/member-management', 'POST'], ['/api/admin/accounts/quota', 'POST'], ['/api/admin/accounts/acct1', 'PATCH']]) assert.equal(sharedSurface(path, method).allowed, true, path);
-  for (const path of ['/api/member/auth-mode', '/api/member/discord/start', '/api/member/discord/callback']) {
+  for (const path of ['/api/member/auth-mode', '/api/member/discord/start', '/api/member/discord/callback', '/api/member/display-settings']) {
     assert.equal(sharedSurface(path, 'GET').allowed, true, path);
     assert.equal(sharedSurface(path, 'POST').allowed, false, path);
   }
