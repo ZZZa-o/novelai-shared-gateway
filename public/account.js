@@ -13,7 +13,7 @@ function clearAccountView(){
   $('welcome').textContent='我的额度'; $('group').textContent=''; $('status').textContent='';
   $('v5').textContent='—'; $('v5bar').value=0; $('recovery').textContent='';
   $('fixed').textContent='—'; $('purchased').textContent=''; $('purchasedHeld').textContent=''; $('purchasedCard').hidden=false; setSharedPurchasedAnlasVisible(true);
-  $('jobs').replaceChildren(); $('apiBaseUrl').value=''; $('apiKey').value=''; $('keyPanel').hidden=true;
+  $('jobs').replaceChildren(); $('apiBaseUrl').value=''; $('apiKey').value=''; $('keyPanel').hidden=true; $('showKey').textContent='查看'; $('showKey').setAttribute('aria-expanded','false');
 }
 async function api(path, body) {
   const isGet = body === undefined;
@@ -59,9 +59,9 @@ async function initLoginMode(){
   const messages={success:'Discord 登录成功。',registered:'Discord 授权成功，普通成员账户已创建或确认。',denied:'你可以重新使用 Discord 授权登录。', 'not-allowed':'请切换到允许名单内的 Discord 账号后授权登录。',unlinked:'当前处于 OAuth 验证阶段，请稍后重试。','invalid-state':'请重新开始 Discord 授权登录。',failed:'请稍后重新发起 Discord 授权登录。'};
   if(result&&messages[result]){showMessage(messages[result]);history.replaceState({},'',location.pathname);}
 }
-$('logout').onclick=run(async()=>{await api('logout',{});clearAccountView();$('apiKey').value='';$('keyPanel').hidden=true;$('login').hidden=false;$('account').hidden=true;showMessage('已退出登录，可再次使用 Discord 授权登录。');});
-$('showKey').onclick=run(async()=>{const data=await api('key');$('apiBaseUrl').value=data.baseUrl || '';$('apiKey').value=data.apiKey;$('keyPanel').hidden=false;});
-$('hideKey').onclick=()=>{$('keyPanel').hidden=true;$('apiKey').value='';};
+$('logout').onclick=run(async()=>{await api('logout',{});clearAccountView();$('login').hidden=false;$('account').hidden=true;showMessage('已退出登录，可再次使用 Discord 授权登录。');});
+$('showKey').onclick=run(async()=>{if(!$('keyPanel').hidden){$('keyPanel').hidden=true;$('apiBaseUrl').value='';$('apiKey').value='';$('showKey').textContent='查看';$('showKey').setAttribute('aria-expanded','false');return;}const data=await api('key');$('apiBaseUrl').value=data.baseUrl||'';$('apiKey').value=data.apiKey;$('keyPanel').hidden=false;$('showKey').textContent='收起';$('showKey').setAttribute('aria-expanded','true');});
+$('copyUrl').onclick=run(async()=>{await navigator.clipboard.writeText($('apiBaseUrl').value);showMessage('URL 已复制。');});
 $('copyKey').onclick=run(async()=>{await navigator.clipboard.writeText($('apiKey').value);showMessage('API Key 已复制。');});
 async function boot(){
   try { await load(); startAccountAutoRefresh(); } catch { clearAccountView(); }

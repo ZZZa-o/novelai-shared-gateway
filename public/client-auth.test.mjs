@@ -98,7 +98,7 @@ test('后台退出失败不清除会话，成功退出后保留再次登录入�
 });
 
 test('成员页退出失败保留账户视图，成功后显示再次登录提示', async () => {
-  const { document, elements } = makeDocument(['login','account','welcome','group','status','v5','v5bar','recovery','fixed','purchased','fixedHeld','purchasedHeld','purchasedCard','jobs','apiBaseUrl','apiKey','keyPanel','message','siteNav','discordLogin','discordLoginButton','logout','showKey','hideKey','copyKey']);
+  const { document, elements } = makeDocument(['login','account','welcome','group','status','v5','v5bar','recovery','fixed','purchased','fixedHeld','purchasedHeld','purchasedCard','jobs','apiBaseUrl','apiKey','keyPanel','message','siteNav','discordLogin','discordLoginButton','logout','showKey','copyUrl','copyKey']);
   let logoutOk = false;
   const context = { document, location: { pathname: '/account.html', search: '' }, startSharedStatus() {}, stopSharedStatus() {}, setSharedPurchasedAnlasVisible() {}, fetch: async (url, options = {}) => {
     if (url.startsWith('/api/member/me')) return response({ username: 'u', quota: {}, jobs: [] });
@@ -123,6 +123,49 @@ test('成员登录页只保留标题和 Discord 授权入口', () => {
   assert.match(accountHtml, /<nav id="siteNav" hidden>/);
   assert.match(accountHtml, /<p id="message" role="status" hidden>/);
   assert.doesNotMatch(accountHtml, /loginModeNotice|允许名单内的普通账号首次授权后自动开通/);
+});
+
+test('成员 API Key 默认折叠，标题与查看同行，复制 URL 与 Key 按顺序显示', async () => {
+  assert.match(accountHtml, /<div class="api-key-header"><h2>API Key<\/h2><button id="showKey"[^>]*aria-expanded="false">查看<\/button><\/div>/);
+  assert.match(accountHtml, /<div id="keyPanel" hidden>/);
+  assert.match(accountHtml, /id="copyUrl"[^>]*>复制 URL<\/button><button id="copyKey"[^>]*>复制 Key<\/button>/);
+  assert.doesNotMatch(accountHtml, /id="hideKey"/);
+
+  const ids = ['login','account','welcome','group','status','v5','v5bar','recovery','fixed','purchased','fixedHeld','purchasedHeld','purchasedCard','jobs','apiBaseUrl','apiKey','keyPanel','message','siteNav','discordLogin','discordLoginButton','logout','showKey','copyUrl','copyKey'];
+  const { document, elements } = makeDocument(ids);
+  elements.get('keyPanel').hidden = true;
+  const copied = [];
+  const context = {
+    document,
+    location: { pathname: '/account.html', search: '' },
+    startSharedStatus() {}, stopSharedStatus() {}, setSharedPurchasedAnlasVisible() {},
+    fetch: async url => {
+      if (url.startsWith('/api/member/me')) return response({ username: 'u', quota: {}, jobs: [] });
+      if (url.startsWith('/api/member/display-settings')) return response({ showPurchasedAnlas: true });
+      if (url.startsWith('/api/member/auth-mode')) return response({ mode: 'discord', discordAvailable: true });
+      if (url.startsWith('/api/member/key')) return response({ baseUrl: 'https://demo.invalid/v1', apiKey: 'NAI-DEMO-ONLY' });
+      return response({});
+    },
+    navigator: { clipboard: { async writeText(value) { copied.push(value); } } },
+    URLSearchParams, Date, Math, Number, String, Boolean, JSON, console,
+    setInterval() { return 1; }, clearInterval() {}, window: { addEventListener() {} },
+  };
+  vm.runInNewContext(accountSource, context, { filename: 'account.js' });
+  await new Promise(resolve => setTimeout(resolve, 0));
+  assert.equal(elements.get('keyPanel').hidden, true, '未点击查看时 API Key 区域保持折叠');
+  await elements.get('showKey').onclick({ preventDefault() {} });
+  assert.equal(elements.get('keyPanel').hidden, false);
+  assert.equal(elements.get('showKey').textContent, '收起');
+  assert.equal(elements.get('apiBaseUrl').value, 'https://demo.invalid/v1');
+  assert.equal(elements.get('apiKey').value, 'NAI-DEMO-ONLY');
+  await elements.get('copyUrl').onclick({ preventDefault() {} });
+  await elements.get('copyKey').onclick({ preventDefault() {} });
+  assert.deepEqual(copied, ['https://demo.invalid/v1', 'NAI-DEMO-ONLY']);
+  await elements.get('showKey').onclick({ preventDefault() {} });
+  assert.equal(elements.get('keyPanel').hidden, true);
+  assert.equal(elements.get('showKey').textContent, '查看');
+  assert.equal(elements.get('apiBaseUrl').value, '');
+  assert.equal(elements.get('apiKey').value, '', '收起后清空敏感字段');
 });
 
 const adminHtml = fs.readFileSync(new URL('./admin/members.html', import.meta.url), 'utf8');
@@ -200,7 +243,7 @@ test('管理员可全局隐藏并恢复购买 Anlas 界面，默认保持显示'
 });
 
 test('成员额度与最近调用在可见且登录时自动更新，隐藏时停止，恢复可见后立即更新', async () => {
-  const ids = ['login','account','welcome','group','status','v5','v5bar','recovery','fixed','purchased','fixedHeld','purchasedHeld','purchasedCard','jobs','apiBaseUrl','apiKey','keyPanel','message','siteNav','discordLogin','discordLoginButton','logout','showKey','hideKey','copyKey'];
+  const ids = ['login','account','welcome','group','status','v5','v5bar','recovery','fixed','purchased','fixedHeld','purchasedHeld','purchasedCard','jobs','apiBaseUrl','apiKey','keyPanel','message','siteNav','discordLogin','discordLoginButton','logout','showKey','copyUrl','copyKey'];
   const { document, elements, listeners } = makeDocument(ids);
   let meReads = 0, displayReads = 0, intervalCallback, intervalMs, nextTimer = 1;
   const cleared = [], windowListeners = new Map(), visibilityCalls = [];
